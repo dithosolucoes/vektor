@@ -1,0 +1,122 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+}
+
+@layer base {
+  body {
+    font-family: var(--font-sans);
+    background-color: #09090B;
+    color: #F4F4F5;
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Ice Blue (#EFF6FF) canvas with soft blue dots (#BFDBFE) framed by Obsidian (#09090B) */
+.funnel-dot-grid {
+  background-color: #EFF6FF;
+  background-image: radial-gradient(#BFDBFE 1.25px, transparent 1.25px);
+  background-size: 24px 24px;
+}
+
+/* Pure white (#FFFFFF) card elevation on Ice Blue canvas */
+.vk-card-elevation {
+  box-shadow:
+    0 0 0 1px rgba(203, 213, 225, 0.75),
+    0 6px 16px -4px rgba(15, 23, 42, 0.08),
+    0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+.vk-card-elevation:hover {
+  box-shadow:
+    0 0 0 1px rgba(100, 116, 139, 0.55),
+    0 14px 30px -8px rgba(15, 23, 42, 0.14),
+    0 2px 6px rgba(15, 23, 42, 0.07);
+}
+
+.vk-card-dark-elevation {
+  box-shadow:
+    0 0 0 1px rgba(203, 213, 225, 0.25),
+    0 8px 24px -6px rgba(9, 9, 11, 0.35);
+}
+
+.vk-card-dark-elevation:hover {
+  box-shadow:
+    0 0 0 1px rgba(203, 213, 225, 0.45),
+    0 14px 32px -8px rgba(9, 9, 11, 0.45);
+}
+
+.vk-card-selected {
+  box-shadow:
+    0 0 0 2px #09090B,
+    0 0 0 5px rgba(9, 9, 11, 0.14),
+    0 12px 28px -6px rgba(9, 9, 11, 0.18);
+}
+
+/* Directional animated flow along connector paths (source -> target) */
+@keyframes vk-edge-flow {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.vk-edge-flow {
+  animation: vk-edge-flow 1.4s linear infinite;
+}
+
+.vk-edge-flow-slow {
+  animation: vk-edge-flow 2.2s linear infinite;
+}
+
+.vk-edge-flow-fast {
+  animation: vk-edge-flow 0.85s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .vk-edge-flow,
+  .vk-edge-flow-slow,
+  .vk-edge-flow-fast {
+    animation: none;
+  }
+}
+
+/* Subtle zoom portal pulse */
+@keyframes vk-portal-pulse {
+  0%, 100% { opacity: 0.9; }
+  50% { opacity: 1; }
+}
+
+.vk-portal-active {
+  animation: vk-portal-pulse 0.85s ease-in-out infinite;
+}
+
+/* Refined minimal scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Remix Remix Remix Remix Remix VektorFunnel",
+  "description": "Plataforma visual de arquitetura de funis digitais, analytics de conversão por etapa, variações inteligentes, API REST e servidor MCP.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}

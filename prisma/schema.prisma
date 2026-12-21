@@ -1,0 +1,651 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model Company {
+  id            String    @id @default(cuid())
+  name          String
+  segment       String?
+  cnpj          String?
+  website       String?
+  color         String?
+  ownerRoster   Json?
+  childFunnelId String?
+  brands        Brand[]
+  products      Product[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+}
+
+model Brand {
+  id            String    @id @default(cuid())
+  companyId     String
+  company       Company   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  name          String
+  positioning   String?
+  toneOfVoice   String?
+  website       String?
+  ownerRoster   Json?
+  playbooks     Json?
+  childFunnelId String?
+  products      Product[]
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  @@index([companyId])
+}
+
+model Product {
+  id            String   @id @default(cuid())
+  companyId     String
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  brandId       String
+  brand         Brand    @relation(fields: [brandId], references: [id], onDelete: Cascade)
+  name          String
+  role          String   @default("core")
+  avgTicket     Float    @default(0)
+  unitCost      Float?
+  platform      String?
+  checkoutUrl   String?
+  description   String?
+  status        String   @default("ativo")
+  childFunnelId String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([companyId])
+  @@index([brandId])
+}
+
+model Funnel {
+  id               String            @id @default(cuid())
+  name             String
+  description      String            @default("")
+  category         String            @default("trafego")
+  status           String            @default("ativo")
+  mode             String            @default("live")
+  currency         String            @default("BRL")
+  companyId        String?
+  brandId          String?
+  parentFunnelId   String?
+  ownerEntityType  String?
+  ownerEntityId    String?
+  ownerEntityLabel String?
+  isSubfunnel      Boolean           @default(false)
+  interfacePorts   Json?
+  metricSyncMode   String?
+  subfunnelLinks   Json?
+  zones            Json?
+  ownerRoster      Json?
+  documents        Json?
+  versions         Json?
+  activeVersionId  String?
+  nodes            FunnelNode[]
+  edges            FunnelEdge[]
+  leads            LeadRecord[]
+  variations       FunnelVariation[]
+  events           FunnelEvent[]
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  @@index([parentFunnelId])
+}
+
+model FunnelNode {
+  id                    String   @id
+  funnelId              String
+  funnel                Funnel   @relation(fields: [funnelId], references: [id], onDelete: Cascade)
+  type                  String
+  category              String
+  label                 String
+  subtitle              String?
+  url                   String?
+  x                     Float
+  y                     Float
+  visitors              Int      @default(0)
+  conversions           Int      @default(0)
+  conversionRate        Float    @default(0)
+  cost                  Float    @default(0)
+  revenue               Float    @default(0)
+  avgTicket             Float?
+  openRate              Float?
+  clickRate             Float?
+  deliveryRate          Float?
+  bounceRate            Float?
+  optOutRate            Float?
+  externalSource        String?
+  // WhatsApp & Conversa / Operação
+  exactMessage          String?
+  customerCondition     String?
+  owner                 String?
+  window24hActive       Boolean?
+  followUpDeadlineHours Int?
+  nextStep              String?
+  // Tráfego & UTMs
+  utmSource             String?
+  utmCampaign           String?
+  cpc                   Float?
+  ctr                   Float?
+  // Theme Config específico por arquétipo de nó
+  emailSubject          String?
+  delayHours            Float?
+  showRate              Float?
+  callDurationMin       Int?
+  webhookEndpoint       String?
+  splitRatioA           Float?
+  conditionExpr         String?
+  // Regras operacionais/QA, especificações de 158 nós estendidos e sub-fluxo interno (drill-down)
+  opsRules              Json?
+  subflow               Json?
+  nodeSpec              Json?
+  automationConfig      Json?
+  productId             String?
+  // Camada Fractal (Subfunil vinculado)
+  childFunnelId         String?
+  childFunnelRelation   String?
+  childFunnelSyncMode   String?
+
+  @@index([funnelId])
+  @@index([childFunnelId])
+}
+
+model FunnelEdge {
+  id             String  @id
+  funnelId       String
+  funnel         Funnel  @relation(fields: [funnelId], references: [id], onDelete: Cascade)
+  source         String
+  target         String
+  label          String?
+  conversionRate Float   @default(0)
+  volume         Int     @default(0)
+  splitWeight    Float?
+  sourcePort     String?
+  targetPort     String?
+  edgeKind       String?
+
+  @@index([funnelId])
+}
+
+model LeadRecord {
+  id                        String        @id @default(cuid())
+  funnelId                  String
+  funnel                    Funnel        @relation(fields: [funnelId], references: [id], onDelete: Cascade)
+  currentNodeId             String
+  name                      String
+  phone                     String        @default("")
+  email                     String        @default("")
+  stageStatus               String        @default("novo")
+  classification            String        @default("morno")
+  owner                     String        @default("Bot IA")
+  utmSource                 String?
+  utmCampaign               String?
+  lastMessage               String?
+  messages                  LeadMessage[]
+  whatsappWindowExpiresAt   DateTime?
+  nextFollowUpAt            DateTime?
+  nextStep                  String        @default("")
+  dealValue                 Float         @default(0)
+  source                    String        @default("manual")
+  createdAt                 DateTime      @default(now())
+  updatedAt                 DateTime      @updatedAt
+
+  @@index([funnelId, classification])
+  @@index([funnelId, nextFollowUpAt])
+}
+
+model LeadMessage {
+  id           String     @id @default(cuid())
+  leadId       String
+  lead         LeadRecord @relation(fields: [leadId], references: [id], onDelete: Cascade)
+  direction    String     @default("inbound")
+  text         String
+  sender       String
+  channel      String     @default("whatsapp")
+  templateName String?
+  createdAt    DateTime   @default(now())
+
+  @@index([leadId, createdAt])
+}
+
+model FunnelVariation {
+  id                      String   @id @default(cuid())
+  funnelId                String
+  funnel                  Funnel   @relation(fields: [funnelId], references: [id], onDelete: Cascade)
+  name                    String
+  hypothesis              String
+  bottleneckDetected      String
+  isActive                Boolean  @default(false)
+  source                  String   @default("manual")
+  expectedLiftPct         Float    @default(0)
+  projectedRevenueDelta   Float    @default(0)
+  projectedConversionRate Float    @default(0)
+  changesSummary          Json
+  nodesSnapshot           Json
+  edgesSnapshot           Json
+  createdAt               DateTime @default(now())
+
+  @@index([funnelId])
+}
+
+model FunnelEvent {
+  id          String   @id @default(cuid())
+  funnelId    String
+  funnel      Funnel   @relation(fields: [funnelId], references: [id], onDelete: Cascade)
+  nodeId      String
+  leadId      String?
+  sessionId   String?
+  eventType   String
+  value       Float    @default(0)
+  quantity    Int      @default(1)
+  source      String   @default("api")
+  utmSource   String?
+  utmCampaign String?
+  meta        Json?
+  createdAt   DateTime @default(now())
+
+  @@index([funnelId, createdAt])
+}
+
+model ApiKey {
+  id         String    @id @default(cuid())
+  name       String
+  prefix     String
+  keyHash    String    @unique
+  scopes     String[]
+  lastUsedAt DateTime?
+  createdAt  DateTime  @default(now())
+}
+
+// ============================================================================
+// Enterprise Data Domains (Complete 100% Production Schema)
+// ============================================================================
+
+model CustomerProfile {
+  id             String             @id @default(cuid())
+  companyId      String?
+  brandId        String?
+  name           String
+  email          String?            @unique
+  phone          String?
+  tags           String[]
+  productsBought String[]
+  funnelIds      String[]
+  ordersCount    Int                @default(0)
+  ltvGross       Float              @default(0)
+  ltvNet         Float              @default(0)
+  optedOut       Boolean            @default(false)
+  firstSeenAt    DateTime           @default(now())
+  lastSeenAt     DateTime           @default(now())
+  orders         OrderTransaction[]
+  createdAt      DateTime           @default(now())
+  updatedAt      DateTime           @updatedAt
+
+  @@index([companyId, brandId])
+  @@index([phone])
+}
+
+model OrderTransaction {
+  id               String           @id @default(cuid())
+  externalId       String?          @unique
+  provider         String
+  status           String           @default("pending")
+  orderKind        String           @default("main")
+  companyId        String?
+  brandId          String?
+  productId        String?
+  funnelId         String?
+  nodeId           String?
+  customerId       String?
+  customer         CustomerProfile? @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customerEmail    String?
+  customerName     String?
+  grossAmount      Float            @default(0)
+  gatewayFee       Float            @default(0)
+  taxAmount        Float            @default(0)
+  commissionAmount Float            @default(0)
+  netAmount        Float            @default(0)
+  paidAt           DateTime?
+  refundedAt       DateTime?
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+
+  @@index([funnelId, createdAt])
+  @@index([customerId])
+  @@index([status])
+}
+
+model DailyMetricSnapshot {
+  id             String   @id @default(cuid())
+  dateKey        String
+  scopeType      String   @default("global")
+  scopeId        String   @default("all")
+  companyId      String?
+  brandId        String?
+  funnelId       String?
+  spend          Float    @default(0)
+  clicks         Int      @default(0)
+  leads          Int      @default(0)
+  orders         Int      @default(0)
+  grossRevenue   Float    @default(0)
+  netRevenue     Float    @default(0)
+  fixedCosts     Float    @default(0)
+  netProfit      Float    @default(0)
+  cpa            Float    @default(0)
+  roas           Float    @default(0)
+  conversionRate Float    @default(0)
+  createdAt      DateTime @default(now())
+
+  @@unique([dateKey, scopeType, scopeId])
+  @@index([dateKey])
+}
+
+model FinanceCostEntry {
+  id              String   @id @default(cuid())
+  companyId       String?
+  brandId         String?
+  funnelId        String?
+  category        String   @default("fixed")
+  label           String
+  amount          Float    @default(0)
+  competenceMonth String
+  recurring       Boolean  @default(false)
+  notes           String?
+  createdAt       DateTime @default(now())
+
+  @@index([competenceMonth])
+  @@index([companyId, brandId])
+}
+
+model AdCampaign {
+  id          String   @id @default(cuid())
+  companyId   String?
+  brandId     String?
+  funnelId    String?
+  platform    String   @default("meta")
+  externalId  String?
+  name        String
+  status      String   @default("active")
+  dailyBudget Float    @default(0)
+  spend       Float    @default(0)
+  adSets      AdSet[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([funnelId])
+}
+
+model AdSet {
+  id          String       @id @default(cuid())
+  campaignId  String
+  campaign    AdCampaign   @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  name        String
+  audience    String?
+  status      String       @default("active")
+  spend       Float        @default(0)
+  creatives   AdCreative[]
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+
+  @@index([campaignId])
+}
+
+model AdCreative {
+  id          String   @id @default(cuid())
+  adSetId     String
+  adSet       AdSet    @relation(fields: [adSetId], references: [id], onDelete: Cascade)
+  name        String
+  format      String   @default("video")
+  hook        String?
+  creativeUrl String?
+  status      String   @default("active")
+  impressions Int      @default(0)
+  clicks      Int      @default(0)
+  spend       Float    @default(0)
+  leads       Int      @default(0)
+  purchases   Int      @default(0)
+  revenue     Float    @default(0)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([adSetId])
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String?
+  actorName  String   @default("Sistema")
+  actorRole  String   @default("system")
+  action     String
+  entityType String
+  entityId   String?
+  summary    String
+  beforeJson Json?
+  afterJson  Json?
+  createdAt  DateTime @default(now())
+
+  @@index([entityType, entityId])
+  @@index([createdAt])
+}
+
+model BrandChannelConfig {
+  id                     String   @id @default(cuid())
+  brandId                String   @unique
+  provider               String   @default("multi")
+  whatsappPhoneId        String?
+  whatsappTokenEncrypted String?
+  evolutionUrl           String?
+  evolutionInstance      String?
+  evolutionKeyEncrypted  String?
+  metaAdAccountId        String?
+  metaTokenEncrypted     String?
+  googleAdsCustomerId    String?
+  hotmartTokenEncrypted  String?
+  kiwifyTokenEncrypted   String?
+  stripeSecretEncrypted  String?
+  n8nWebhookUrl          String?
+  updatedAt              DateTime @updatedAt
+}
+
+// ============================================================================
+// Unified Core Operational Models (migrating remaining JSON stores)
+// ============================================================================
+
+model BrainItem {
+  id        String   @id @default(cuid())
+  kind      String
+  status    String   @default("inbox")
+  title     String
+  body      String   @default("")
+  companyId String?
+  brandId   String?
+  productId String?
+  funnelId  String?
+  nodeId    String?
+  tags      String[]
+  meta      Json?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([kind, status])
+  @@index([companyId, brandId])
+}
+
+model BrainTask {
+  id        String    @id @default(cuid())
+  title     String
+  status    String    @default("todo")
+  priority  String    @default("media")
+  owner     String?
+  dueAt     DateTime?
+  companyId String?
+  brandId   String?
+  funnelId  String?
+  nodeId    String?
+  itemId    String?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+}
+
+model BrainGoal {
+  id          String   @id @default(cuid())
+  title       String
+  targetValue Float    @default(0)
+  currentValue Float   @default(0)
+  unit        String   @default("BRL")
+  period      String   @default("mensal")
+  companyId   String?
+  brandId     String?
+  funnelId    String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model BrainLink {
+  id         String   @id @default(cuid())
+  sourceType String
+  sourceId   String
+  targetType String
+  targetId   String
+  relation   String   @default("relates_to")
+  createdAt  DateTime @default(now())
+
+  @@index([sourceType, sourceId])
+  @@index([targetType, targetId])
+}
+
+model BrainComment {
+  id         String   @id @default(cuid())
+  itemId     String
+  author     String
+  body       String
+  createdAt  DateTime @default(now())
+
+  @@index([itemId])
+}
+
+model FunnelAsset {
+  id           String   @id @default(cuid())
+  funnelId     String
+  nodeId       String?
+  label        String
+  relativePath String
+  mimeType     String
+  kind         String
+  sizeBytes    Int      @default(0)
+  storageUrl   String?
+  createdAt    DateTime @default(now())
+
+  @@index([funnelId, nodeId])
+}
+
+model AuthAccount {
+  id           String    @id @default(cuid())
+  name         String
+  email        String    @unique
+  role         String    @default("viewer")
+  companyIds   String[]
+  passwordHash String
+  active       Boolean   @default(true)
+  lastLoginAt  DateTime?
+  createdAt    DateTime  @default(now())
+}
+
+model MaestroJob {
+  id            String    @id @default(cuid())
+  funnelId      String
+  leadId        String?
+  nodeId        String?
+  recipeId      String?
+  label         String
+  actionType    String
+  runAt         DateTime
+  condition     String    @default("always")
+  payload       Json
+  approval      Json?
+  status        String    @default("scheduled")
+  attempts      Int       @default(0)
+  maxAttempts   Int       @default(3)
+  lastError     String?
+  resultSummary String?
+  executedAt    DateTime?
+  createdAt     DateTime  @default(now())
+
+  @@index([status, runAt])
+}
+
+model MaestroProof {
+  id        String   @id @default(cuid())
+  jobId     String
+  label     String
+  status    String
+  summary   String
+  createdAt DateTime @default(now())
+
+  @@index([jobId])
+}
+
+model DeployBinding {
+  id               String    @id @default(cuid())
+  funnelId         String
+  nodeId           String
+  repo             String?
+  branch           String?
+  liveUrl          String?
+  previewUrl       String?
+  vercelProjectId  String?
+  lastCommitSha    String?
+  lastDeployStatus String?
+  lastDeployAt     DateTime?
+  lastQaStatus     String?
+  lastQaSummary    String?
+  lastQaAt         DateTime?
+  screenshotUrl    String?
+  updatedAt        DateTime  @updatedAt
+
+  @@unique([funnelId, nodeId])
+}
+
+model CustomBlock {
+  id          String   @id @default(cuid())
+  name        String
+  description String   @default("")
+  category    String   @default("custom")
+  template    Json
+  createdAt   DateTime @default(now())
+}
+
+model SuppressionEntry {
+  id        String   @id @default(cuid())
+  brandId   String?
+  email     String?
+  phone          String?
+  reason         String   @default("opt_out")
+  legalBasis     String?
+  sourceFunnelId String?
+  createdAt      DateTime @default(now())
+
+  @@index([email])
+  @@index([phone])
+}
+
+model WebhookLog {
+  id             String   @id @default(cuid())
+  direction      String   @default("inbound")
+  provider       String
+  funnelId       String?
+  eventKey       String?
+  status         String
+  attempts       Int      @default(1)
+  errorMessage   String?
+  payloadSummary String
+  rawPayload     Json?
+  createdAt      DateTime @default(now())
+
+  @@index([provider, createdAt])
+}
+
