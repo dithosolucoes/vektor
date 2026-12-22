@@ -163,6 +163,7 @@ import {
 import { requestTimingMiddleware } from './src/server/logger.ts';
 import { registerProductionRoutes } from './src/server/productionRoutes.ts';
 import { registerEnterpriseRoutes } from './src/server/enterpriseRoutes.ts';
+import { registerShareRoutes } from './src/server/shareRoutes.ts';
 import { listAuditLogs as listEnterpriseAuditLogs } from './src/server/enterpriseLedger.ts';
 import {
   canUserMutateFunnels,
@@ -3347,6 +3348,7 @@ async function startServer() {
   // Modular Production Routes (Auth/RBAC, Health/Logs, GitHub/Vercel, Page QA, Maestro, Backups)
   registerProductionRoutes(app, requireScope);
   registerEnterpriseRoutes(app, requireScope);
+  registerShareRoutes(app, requireScope);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Rota de API não encontrada.' });

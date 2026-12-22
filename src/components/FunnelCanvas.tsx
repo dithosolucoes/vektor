@@ -41,6 +41,7 @@ import {
   Route,
   Save,
   Search,
+  Share2,
   ShieldCheck,
   SlidersHorizontal,
   Sparkles,
@@ -184,6 +185,7 @@ interface FunnelCanvasProps {
   onPublishFunnel?: (note?: string) => Promise<void>;
   onDiscardDraft?: () => Promise<void>;
   onOpenPresentation?: () => void;
+  onOpenShareModal?: () => void;
   assetsRefreshToken?: number;
   openAssetsSignal?: number;
   onOpenImportModal?: () => void;
@@ -329,6 +331,7 @@ export function FunnelCanvas({
   onPublishFunnel,
   onDiscardDraft,
   onOpenPresentation,
+  onOpenShareModal,
   assetsRefreshToken = 0,
   openAssetsSignal = 0,
   onOpenImportModal,
@@ -2650,6 +2653,20 @@ ${nodeSvg}
                     >
                       <MonitorPlay className="w-3.5 h-3.5 shrink-0 text-[#CBD5E1]" />
                       <span className="truncate">Apresentar</span>
+                    </button>
+                  )}
+
+                  {onOpenShareModal && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        onOpenShareModal();
+                        setMoreMenuOpen(false);
+                      }}
+                      className="px-2.5 py-1.5 rounded-lg border border-[#CBD5E1]/20 bg-[#18181B] hover:bg-[#27272A] text-[#F1F5F9] font-medium flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Share2 className="w-3.5 h-3.5 shrink-0 text-[#CBD5E1]" />
+                      <span className="truncate">Link isolado</span>
                     </button>
                   )}
 

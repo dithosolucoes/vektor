@@ -50,6 +50,7 @@ interface PresentationModalProps {
   brainItems?: BrainItem[];
   brainTasks?: BrainTask[];
   allFunnels?: Funnel[];
+  onOpenShareModal?: () => void;
   onClose: () => void;
 }
 
@@ -68,6 +69,7 @@ export function PresentationModal({
   brainItems = [],
   brainTasks = [],
   allFunnels = [],
+  onOpenShareModal,
   onClose,
 }: PresentationModalProps) {
   const [copied, setCopied] = useState(false);
@@ -191,6 +193,10 @@ export function PresentationModal({
   };
 
   const handleCopyShareLink = async () => {
+    if (onOpenShareModal) {
+      onOpenShareModal();
+      return;
+    }
     try {
       const url = new URL(window.location.href);
       url.searchParams.set('present', funnel.id);
@@ -331,11 +337,13 @@ export function PresentationModal({
           <button
             type="button"
             onClick={handleCopyShareLink}
-            title="Copiar link de apresentação"
+            title={onOpenShareModal ? 'Gerar link isolado de visualização' : 'Copiar link de apresentação'}
             className="px-2.5 sm:px-3 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
           >
             {copied ? <Check className="w-3.5 h-3.5 text-emerald-600" /> : <Copy className="w-3.5 h-3.5" />}
-            <span className="hidden lg:inline">{copied ? 'Copiado' : 'Link'}</span>
+            <span className="hidden lg:inline">
+              {copied ? 'Copiado' : onOpenShareModal ? 'Compartilhar' : 'Link'}
+            </span>
           </button>
 
           <button

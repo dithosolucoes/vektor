@@ -21,6 +21,7 @@ import { OperationPage } from './components/OperationPage';
 import { OverviewPage } from './components/OverviewPage';
 import { PresentationModal } from './components/PresentationModal';
 import { QuickCaptureModal } from './components/QuickCaptureModal';
+import { ShareLinkManagerModal } from './components/ShareLinkManagerModal';
 import { SubfunnelQuickModal } from './components/SubfunnelQuickModal';
 import { TemplatesPage } from './components/TemplatesPage';
 import {
@@ -140,6 +141,7 @@ export default function App() {
   const [pendingApprovalsCount, setPendingApprovalsCount] = useState(0);
   const [libraryModalOpen, setLibraryModalOpen] = useState(false);
   const [presentationFunnelId, setPresentationFunnelId] = useState<string | null>(null);
+  const [shareModalFunnelId, setShareModalFunnelId] = useState<string | null>(null);
   const [assetsRefreshToken, setAssetsRefreshToken] = useState(0);
   const [openAssetsSignal, setOpenAssetsSignal] = useState(0);
 
@@ -1357,6 +1359,7 @@ export default function App() {
                       onPublishFunnel={handlePublishFunnel}
                       onDiscardDraft={handleDiscardDraft}
                       onOpenPresentation={() => setPresentationFunnelId(activeFunnel.id)}
+                      onOpenShareModal={!isRestrictedRole ? () => setShareModalFunnelId(activeFunnel.id) : undefined}
                       assetsRefreshToken={assetsRefreshToken}
                       openAssetsSignal={openAssetsSignal}
                       onOpenImportModal={() => setPackageModalOpen(true)}
@@ -1615,6 +1618,9 @@ export default function App() {
           brainItems={brain?.items ?? []}
           brainTasks={brain?.tasks ?? []}
           allFunnels={funnels}
+          onOpenShareModal={
+            !isRestrictedRole ? () => setShareModalFunnelId(presentationFunnel.id) : undefined
+          }
           onClose={() => {
             setPresentationFunnelId(null);
             const url = new URL(window.location.href);
@@ -1623,6 +1629,15 @@ export default function App() {
               window.history.replaceState({}, '', url.toString());
             }
           }}
+        />
+      )}
+
+      {/* Isolated Token-Based Public Share Links Manager */}
+      {shareModalFunnelId && (
+        <ShareLinkManagerModal
+          funnels={funnels}
+          initialFunnelId={shareModalFunnelId}
+          onClose={() => setShareModalFunnelId(null)}
         />
       )}
     </div>

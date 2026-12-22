@@ -15,10 +15,18 @@ import {
   TrendingUp,
   Webhook,
 } from 'lucide-react';
-import { boolVal, numVal, strVal, type ExtendedCardRenderer } from './shared';
+import { hasBool, hasNum, numVal, strVal, type ExtendedCardRenderer } from './shared';
 
 function statusTone(raw: string): { dot: string; text: string; bg: string; border: string } {
   const s = raw.toLowerCase();
+  if (!s || s === '—') {
+    return {
+      dot: 'bg-slate-400',
+      text: 'text-slate-600',
+      bg: 'bg-slate-50',
+      border: 'border-slate-200',
+    };
+  }
   if (s.includes('vermelho') || s.includes('restrit') || s.includes('rejeit') || s.includes('quarent')) {
     return {
       dot: 'bg-rose-500',
@@ -57,17 +65,17 @@ export const META_INFRA_CARDS: Record<
   ExtendedCardRenderer
 > = {
   meta_bm_vault: ({ spec }) => {
-    const bmId = strVal(spec, 'bmId', 'BM Matriz / Cofre');
-    const cnpj = strVal(spec, 'cnpj', 'CNPJ matriz isolado');
-    const admins = numVal(spec, 'adminsCount', 2);
-    const verified = strVal(spec, 'verifiedStatus', 'Verificada');
+    const bmId = strVal(spec, 'bmId', '—');
+    const cnpj = strVal(spec, 'cnpj', '—');
+    const admins = hasNum(spec, 'adminsCount') ? `${numVal(spec, 'adminsCount')} admins` : 'Admins: —';
+    const verified = strVal(spec, 'verifiedStatus', '—');
     const st = statusTone(verified);
     return (
       <div className="rounded-lg border border-indigo-200/80 bg-indigo-50/45 p-2 space-y-1.5">
         <div className="flex items-center justify-between gap-1 text-[9.5px]">
           <span className="inline-flex items-center gap-1 font-bold text-indigo-800">
             <Lock className="w-3 h-3" />
-            NÃO DISPARA
+            COFRE
           </span>
           <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border font-semibold ${st.bg} ${st.border} ${st.text}`}>
             <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
@@ -81,19 +89,19 @@ export const META_INFRA_CARDS: Record<
         <div className="flex items-center justify-between text-[9px] text-indigo-700 font-medium px-0.5">
           <span className="inline-flex items-center gap-1">
             <KeyRound className="w-2.5 h-2.5" />
-            {admins} admins · 2FA
+            {admins}
           </span>
-          <span>Cofre de ativos</span>
+          <span>Matriz</span>
         </div>
       </div>
     );
   },
 
   meta_bm_operational: ({ spec }) => {
-    const role = strVal(spec, 'role', 'Operacional Principal');
-    const cnpj = strVal(spec, 'cnpj', 'CNPJ & domínio próprios');
-    const admins = numVal(spec, 'adminsCount', 2);
-    const status = strVal(spec, 'status', 'Verificada / Ativa');
+    const role = strVal(spec, 'role', '—');
+    const cnpj = strVal(spec, 'cnpj', '—');
+    const admins = hasNum(spec, 'adminsCount') ? `${numVal(spec, 'adminsCount')} admins` : 'Admins: —';
+    const status = strVal(spec, 'status', '—');
     const st = statusTone(status);
     return (
       <div className="rounded-lg border border-blue-200/80 bg-blue-50/40 p-2 space-y-1.5">
@@ -104,7 +112,7 @@ export const META_INFRA_CARDS: Record<
           </span>
           <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded border font-semibold shrink-0 ${st.bg} ${st.border} ${st.text}`}>
             <span className={`w-1.5 h-1.5 rounded-full ${st.dot}`} />
-            {status.split(' ')[0]}
+            {status === '—' ? '—' : status.split(' ')[0]}
           </span>
         </div>
         <div className="rounded bg-white border border-blue-100 px-2 py-1 text-[9.5px] font-mono text-slate-700 truncate">
@@ -113,19 +121,19 @@ export const META_INFRA_CARDS: Record<
         <div className="flex items-center justify-between text-[9px] text-slate-600 px-0.5">
           <span className="inline-flex items-center gap-1">
             <KeyRound className="w-2.5 h-2.5 text-blue-600" />
-            {admins} admins + 2FA
+            {admins}
           </span>
-          <span className="text-blue-700 font-medium">Isolada</span>
+          <span className="text-blue-700 font-medium">BM</span>
         </div>
       </div>
     );
   },
 
   meta_waba_account: ({ spec }) => {
-    const parentBm = strVal(spec, 'parentBm', 'Vincular BM');
-    const card = strVal(spec, 'billingCard', 'Cartão dedicado');
-    const limit = strVal(spec, 'dailyLimit', 'Limite configurado');
-    const status = strVal(spec, 'webhookStatus', 'Ativa');
+    const parentBm = strVal(spec, 'parentBm', '—');
+    const card = strVal(spec, 'billingCard', '—');
+    const limit = strVal(spec, 'dailyLimit', '—');
+    const status = strVal(spec, 'webhookStatus', '—');
     const st = statusTone(status);
     return (
       <div className="rounded-lg border border-sky-200/80 bg-sky-50/45 p-2 space-y-1.5">
@@ -153,19 +161,22 @@ export const META_INFRA_CARDS: Record<
   },
 
   meta_wa_chip: ({ spec }) => {
-    const phone = strVal(spec, 'phoneMask', '+55 •• •••••-••••');
-    const wabaRef = strVal(spec, 'wabaRef', 'WABA vinculada');
-    const quality = strVal(spec, 'qualityRating', 'Verde');
-    const tier = strVal(spec, 'tierLimit', '10K');
-    const role = strVal(spec, 'chipRole', 'Principal');
-    const throttle = Math.max(0, Math.min(100, numVal(spec, 'throttlePct', 70)));
+    const phone = strVal(spec, 'phoneMask', '—');
+    const wabaRef = strVal(spec, 'wabaRef', '—');
+    const quality = strVal(spec, 'qualityRating', '—');
+    const tier = strVal(spec, 'tierLimit', '—');
+    const role = strVal(spec, 'chipRole', '—');
+    const hasThrottle = hasNum(spec, 'throttlePct');
+    const throttle = hasThrottle ? Math.max(0, Math.min(100, numVal(spec, 'throttlePct'))) : 0;
     const st = statusTone(quality);
     const barColor =
       st.dot === 'bg-rose-500'
         ? 'bg-rose-500'
         : st.dot === 'bg-amber-500'
           ? 'bg-amber-500'
-          : 'bg-emerald-500';
+          : st.dot === 'bg-emerald-500'
+            ? 'bg-emerald-500'
+            : 'bg-slate-300';
     return (
       <div className={`rounded-lg border ${st.border} ${st.bg}/60 p-2 space-y-1.5`}>
         <div className="flex items-center justify-between gap-1 text-[9.5px]">
@@ -174,7 +185,7 @@ export const META_INFRA_CARDS: Record<
             {quality}
           </span>
           <span className="px-1.5 py-0.5 rounded bg-white border border-slate-200 font-mono font-bold text-slate-800">
-            Tier {tier}
+            {tier !== '—' ? `Tier ${tier}` : 'Tier —'}
           </span>
         </div>
         <div className="rounded bg-white border border-slate-200/80 px-2 py-1 flex items-center justify-between gap-1">
@@ -187,10 +198,10 @@ export const META_INFRA_CARDS: Record<
         <div className="space-y-0.5">
           <div className="flex items-center justify-between text-[9px] text-slate-600">
             <span className="font-medium truncate">{role}</span>
-            <span className="font-mono tabular-nums">Cap {throttle}%</span>
+            <span className="font-mono tabular-nums">{hasThrottle ? `Cap ${throttle}%` : 'Cap —'}</span>
           </div>
           <div className="h-1.5 w-full rounded-full bg-white border border-slate-200/70 overflow-hidden">
-            <div className={`h-full rounded-full ${barColor}`} style={{ width: `${throttle}%` }} />
+            {throttle > 0 && <div className={`h-full rounded-full ${barColor}`} style={{ width: `${throttle}%` }} />}
           </div>
         </div>
       </div>
@@ -198,10 +209,10 @@ export const META_INFRA_CARDS: Record<
   },
 
   meta_hsm_template: ({ spec }) => {
-    const name = strVal(spec, 'templateName', 'template_campanha_v1');
-    const category = strVal(spec, 'templateCategory', 'Marketing');
-    const version = strVal(spec, 'version', 'A (Principal)');
-    const approval = strVal(spec, 'approvalStatus', 'Aprovado');
+    const name = strVal(spec, 'templateName', '—');
+    const category = strVal(spec, 'templateCategory', '—');
+    const version = strVal(spec, 'version', '—');
+    const approval = strVal(spec, 'approvalStatus', '—');
     const st = statusTone(approval);
     return (
       <div className="rounded-lg border border-violet-200/80 bg-violet-50/40 p-2 space-y-1.5">
@@ -219,18 +230,18 @@ export const META_INFRA_CARDS: Record<
           {name}
         </div>
         <div className="flex items-center justify-between text-[9px] text-violet-700 font-medium px-0.5">
-          <span>Redundância: {version}</span>
-          <span>HSM Cloud API</span>
+          <span>Versão: {version}</span>
+          <span>HSM</span>
         </div>
       </div>
     );
   },
 
   meta_health_monitor: ({ spec }) => {
-    const green = strVal(spec, 'greenRule', 'Normal até 70% Tier');
-    const yellow = strVal(spec, 'yellowRule', 'Throttle 50% + Template B');
-    const red = strVal(spec, 'redRule', 'Pausa + Failover reserva');
-    const maxSpam = numVal(spec, 'maxSpamPct', 0.5);
+    const green = strVal(spec, 'greenRule', '—');
+    const yellow = strVal(spec, 'yellowRule', '—');
+    const red = strVal(spec, 'redRule', '—');
+    const maxSpam = hasNum(spec, 'maxSpamPct') ? `${numVal(spec, 'maxSpamPct')}%` : '—';
     return (
       <div className="rounded-lg border border-amber-200/80 bg-amber-50/40 p-2 space-y-1">
         <div className="flex items-center gap-1.5 text-[9px] bg-white rounded border border-emerald-100 px-1.5 py-0.5 text-slate-700">
@@ -248,19 +259,19 @@ export const META_INFRA_CARDS: Record<
         <div className="flex items-center justify-between text-[8.5px] font-mono text-amber-800 px-0.5 pt-0.5">
           <span className="inline-flex items-center gap-1">
             <Gauge className="w-2.5 h-2.5" />
-            Real-time
+            Saúde
           </span>
-          <span>Spam máx. {maxSpam}%</span>
+          <span>Spam máx. {maxSpam}</span>
         </div>
       </div>
     );
   },
 
   meta_failover_router: ({ spec }) => {
-    const trigger = strVal(spec, 'triggerEvent', 'Quality < Verde');
-    const src = strVal(spec, 'sourcePool', 'Chip ativo');
-    const target = strVal(spec, 'targetBackup', 'Chip reserva');
-    const idemp = boolVal(spec, 'idempotency', true);
+    const trigger = strVal(spec, 'triggerEvent', '—');
+    const src = strVal(spec, 'sourcePool', '—');
+    const target = strVal(spec, 'targetBackup', '—');
+    const idemp = hasBool(spec, 'idempotency') ? spec?.idempotency === true : false;
     return (
       <div className="rounded-lg border border-amber-200/80 bg-amber-50/45 p-2 space-y-1.5">
         <div className="flex items-center justify-between gap-1 text-[9px]">
@@ -285,9 +296,9 @@ export const META_INFRA_CARDS: Record<
   },
 
   meta_error_triage: ({ spec }) => {
-    const rawCodes = strVal(spec, 'errorCodes', '131026 · 131048 · 131056 · 130429');
-    const action = strVal(spec, 'autoAction', 'Classificar e rerotear');
-    const threshold = numVal(spec, 'alertThreshold', 15);
+    const rawCodes = strVal(spec, 'errorCodes', '');
+    const action = strVal(spec, 'autoAction', '—');
+    const threshold = hasNum(spec, 'alertThreshold') ? `${numVal(spec, 'alertThreshold')} erros` : '—';
     const codes = rawCodes
       .split(/[·,|/\s]+/)
       .map((c) => c.trim())
@@ -296,31 +307,44 @@ export const META_INFRA_CARDS: Record<
     return (
       <div className="rounded-lg border border-rose-200/80 bg-rose-50/45 p-2 space-y-1.5">
         <div className="flex flex-wrap gap-1">
-          {codes.map((c) => (
-            <span
-              key={c}
-              className="px-1.5 py-0.5 rounded bg-white border border-rose-200 text-[9px] font-mono font-bold text-rose-700"
-            >
-              {c}
-            </span>
-          ))}
+          {codes.length > 0 ? (
+            codes.map((c) => (
+              <span
+                key={c}
+                className="px-1.5 py-0.5 rounded bg-white border border-rose-200 text-[9px] font-mono font-bold text-rose-700"
+              >
+                {c}
+              </span>
+            ))
+          ) : (
+            <span className="text-[8.5px] font-mono text-slate-400">Códigos: —</span>
+          )}
         </div>
         <div className="rounded bg-white border border-rose-100 px-2 py-1 flex items-center gap-1.5 text-[9.5px] text-slate-700">
           <AlertTriangle className="w-3 h-3 text-rose-600 shrink-0" />
           <span className="truncate">{action}</span>
         </div>
         <div className="text-[8.5px] font-mono text-rose-700 px-0.5">
-          Alerta plantão: {threshold} erros / 5 min
+          Alerta: {threshold}
         </div>
       </div>
     );
   },
 
   meta_warmup_ramp: ({ spec }) => {
-    const stage = strVal(spec, 'rampStage', '1K / dia');
-    const audience = strVal(spec, 'allowedAudience', 'Base quente / opt-in');
-    const days = numVal(spec, 'stableDays', 7);
-    const activeIdx = stage.includes('100K') ? 3 : stage.includes('10K') ? 2 : stage.includes('1K') ? 1 : 0;
+    const stage = strVal(spec, 'rampStage', '—');
+    const audience = strVal(spec, 'allowedAudience', '—');
+    const days = hasNum(spec, 'stableDays') ? `${numVal(spec, 'stableDays')}d estáveis` : '—';
+    const activeIdx =
+      stage === '—'
+        ? -1
+        : stage.includes('100K')
+          ? 3
+          : stage.includes('10K')
+            ? 2
+            : stage.includes('1K')
+              ? 1
+              : 0;
     const heights = ['h-2', 'h-3', 'h-4', 'h-5'];
     return (
       <div className="rounded-lg border border-teal-200/80 bg-teal-50/45 p-2 space-y-1.5">
@@ -344,19 +368,19 @@ export const META_INFRA_CARDS: Record<
         <div className="flex items-center justify-between text-[8.5px] text-teal-700 font-medium px-0.5">
           <span className="inline-flex items-center gap-1">
             <Radio className="w-2.5 h-2.5" />
-            Rampa controlada
+            Rampa
           </span>
-          <span className="font-mono">{days}d estáveis</span>
+          <span className="font-mono">{days}</span>
         </div>
       </div>
     );
   },
 
   meta_quarantine_appeal: ({ spec }) => {
-    const asset = strVal(spec, 'assetRef', 'Ativo isolado');
-    const cause = strVal(spec, 'rootCause', 'Auditar causa raiz');
-    const ticket = strVal(spec, 'ticketCode', 'Sem protocolo');
-    const status = strVal(spec, 'appealStatus', 'Em quarentena');
+    const asset = strVal(spec, 'assetRef', '—');
+    const cause = strVal(spec, 'rootCause', '—');
+    const ticket = strVal(spec, 'ticketCode', '—');
+    const status = strVal(spec, 'appealStatus', '—');
     const st = statusTone(status);
     return (
       <div className="rounded-lg border border-red-200/80 bg-red-50/45 p-2 space-y-1.5">

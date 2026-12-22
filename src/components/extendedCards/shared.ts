@@ -52,7 +52,21 @@ export function numVal(spec: NodeSpecValues | undefined, key: string, fallback =
   return typeof v === 'number' && Number.isFinite(v) ? v : fallback;
 }
 
+export function hasNum(spec: NodeSpecValues | undefined, key: string): boolean {
+  const v = spec?.[key];
+  return typeof v === 'number' && Number.isFinite(v);
+}
+
+export function hasStr(spec: NodeSpecValues | undefined, key: string): boolean {
+  const v = spec?.[key];
+  return typeof v === 'string' && v.trim().length > 0;
+}
+
 export function boolVal(spec: NodeSpecValues | undefined, key: string, fallback = false): boolean {
   const v = spec?.[key];
   return typeof v === 'boolean' ? v : fallback;
+}
+
+export function hasBool(spec: NodeSpecValues | undefined, key: string): boolean {
+  return typeof spec?.[key] === 'boolean';
 }

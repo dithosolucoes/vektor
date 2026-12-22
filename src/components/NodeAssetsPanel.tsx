@@ -48,16 +48,19 @@ function AssetKindIcon({ kind }: { kind: FunnelAssetRecord['kind'] }) {
 export function NodeCoverMediaStrip({
   coverAsset,
   assetsCount,
+  srcOverride,
   onClickPreview,
 }: {
   coverAsset?: FunnelAssetRecord;
   assetsCount?: number;
+  srcOverride?: string;
   onClickPreview?: (asset: FunnelAssetRecord) => void;
 }) {
   const src =
-    coverAsset && coverAsset.inlineSafe && (coverAsset.kind === 'image' || coverAsset.kind === 'video')
+    srcOverride ||
+    (coverAsset && coverAsset.inlineSafe && (coverAsset.kind === 'image' || coverAsset.kind === 'video')
       ? getFunnelAssetUrl(coverAsset.funnelId, coverAsset.id, false)
-      : '';
+      : '');
   const [mediaFailed, setMediaFailed] = useState(false);
 
   useEffect(() => {
@@ -90,6 +93,7 @@ export function NodeCoverMediaStrip({
           <img
             src={src}
             alt={coverAsset.label}
+            referrerPolicy="no-referrer"
             onError={() => setMediaFailed(true)}
             className="w-full h-full object-cover"
             loading="lazy"

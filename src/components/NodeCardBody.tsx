@@ -278,8 +278,13 @@ export function NodeCardBody({
   // 1. MICRO STOPWATCH PILL — Wait / Delay
   // ============================================================================
   if (isDelay) {
-    const hours = node.themeConfig?.delayHours ?? 24;
-    const displayClock = hours >= 24 && hours % 24 === 0 ? `${hours / 24}d` : `${hours}h`;
+    const hours = node.themeConfig?.delayHours;
+    const displayClock =
+      hours && hours > 0
+        ? hours >= 24 && hours % 24 === 0
+          ? `${hours / 24}d`
+          : `${hours}h`
+        : '—';
     return (
       <div className="p-3.5 text-center space-y-2">
         <div className="w-10 h-10 rounded-full bg-slate-100 border border-slate-200 text-slate-700 flex items-center justify-center mx-auto">
@@ -313,12 +318,14 @@ export function NodeCardBody({
             </span>
             TikTok 9:16
           </span>
-          <span className="font-mono tabular-nums">CTR {(node.trafficConfig?.ctr ?? 2.7).toFixed(1)}%</span>
+          <span className="font-mono tabular-nums">
+            {node.trafficConfig?.ctr !== undefined ? `CTR ${node.trafficConfig.ctr.toFixed(1)}%` : 'CTR —'}
+          </span>
         </div>
 
         <div className="relative mx-2.5 h-44 rounded-xl bg-gradient-to-b from-[#17191f] via-[#13151b] to-[#23171b] border border-white/10 p-2.5 flex flex-col justify-between overflow-hidden">
           <div className="text-[10px] font-mono text-slate-300/90 truncate">
-            #{node.trafficConfig?.utmCampaign || 'spark_viral'}
+            {node.trafficConfig?.utmCampaign ? `#${node.trafficConfig.utmCampaign}` : '—'}
           </div>
           <div className="flex items-center justify-center">
             <div className="w-10 h-10 rounded-full bg-white/10 border border-white/20 backdrop-blur-xs flex items-center justify-center">
@@ -328,7 +335,7 @@ export function NodeCardBody({
           <div className="pr-6 space-y-0.5">
             {renderEditableTitle('light', 'text-[12px] tracking-[0.005em]')}
             <div className="text-[10px] font-mono tabular-nums text-slate-400 truncate">
-              CPC R$ {(node.trafficConfig?.cpc ?? 0.3).toFixed(2)}
+              {node.trafficConfig?.cpc !== undefined ? `CPC R$ ${node.trafficConfig.cpc.toFixed(2)}` : 'CPC —'}
             </div>
           </div>
           <div className="absolute right-2 bottom-3 flex flex-col items-center gap-2 text-slate-300/80">
@@ -356,7 +363,7 @@ export function NodeCardBody({
           <BrandLogo brand="youtube" className="w-5 h-5 shrink-0" />
           <div className="min-w-0 flex-1">{renderEditableTitle('light', 'tracking-[0.005em]')}</div>
           <span className="text-[10px] font-mono tabular-nums text-slate-400 shrink-0">
-            CPC R$ {(node.trafficConfig?.cpc ?? 0.55).toFixed(2)}
+            {node.trafficConfig?.cpc !== undefined ? `CPC R$ ${node.trafficConfig.cpc.toFixed(2)}` : 'CPC —'}
           </span>
         </div>
 
@@ -366,16 +373,14 @@ export function NodeCardBody({
             Anúncio
           </span>
           <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded bg-black/75 border border-white/15 text-[9px] font-mono text-slate-200">
-            Pular 5s →
+            Video Ad
           </span>
-          <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-white/10 rounded-b-lg overflow-hidden">
-            <div className="h-full w-2/5 bg-rose-500/85" />
-          </div>
+          <div className="absolute bottom-0 left-0 right-0 h-[3px] bg-white/10 rounded-b-lg overflow-hidden" />
         </div>
 
         <div className="px-3.5 py-2 flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-400">
           <span className="text-slate-200">{formatNumberBR(node.metrics.visitors)} views</span>
-          <span>CTR {(node.trafficConfig?.ctr ?? 1.8).toFixed(1)}%</span>
+          <span>{node.trafficConfig?.ctr !== undefined ? `CTR ${node.trafficConfig.ctr.toFixed(1)}%` : 'CTR —'}</span>
           <span className="text-rose-300/95 font-semibold">{formatCurrencyBRL(node.metrics.cost)}</span>
         </div>
       </div>
@@ -399,7 +404,11 @@ export function NodeCardBody({
             </span>
           </div>
           <span className="text-[10px] font-mono tabular-nums text-slate-500">
-            {isPaid ? `CPC R$ ${(node.trafficConfig?.cpc ?? 0.69).toFixed(2)}` : 'SERP'}
+            {isPaid
+              ? node.trafficConfig?.cpc !== undefined
+                ? `CPC R$ ${node.trafficConfig.cpc.toFixed(2)}`
+                : 'CPC —'
+              : 'SERP'}
           </span>
         </div>
 
@@ -408,7 +417,7 @@ export function NodeCardBody({
           <div className="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-[#F8FAFC] border border-slate-200/85 text-[11px] text-slate-700">
             <BrandLogo brand="google_g" className="w-3.5 h-3.5 shrink-0" />
             <span className="truncate font-medium">
-              {node.trafficConfig?.utmCampaign || 'palavras-chave fundo de funil'}
+              {node.trafficConfig?.utmCampaign || '—'}
             </span>
           </div>
 
@@ -420,23 +429,16 @@ export function NodeCardBody({
               </span>
               <span aria-hidden="true">·</span>
               <span className="font-mono text-emerald-700/90 truncate">
-                {node.url?.replace(/^https?:\/\//, '') || 'seusite.com.br/oferta'}
+                {node.url?.replace(/^https?:\/\//, '') || '—'}
               </span>
             </div>
             {renderEditableTitle('dark', 'text-[#1D4ED8] hover:underline')}
-            <div className="flex items-center gap-1.5 pt-0.5 text-[9.5px] text-slate-500">
-              <span className="text-slate-600 font-medium">Ver Oferta</span>
-              <span aria-hidden="true">·</span>
-              <span className="text-slate-600 font-medium">Depoimentos</span>
-              <span aria-hidden="true">·</span>
-              <span className="text-slate-600 font-medium">Garantia 7d</span>
-            </div>
           </div>
 
           {/* Inline Metrics */}
           <div className="pt-2 border-t border-slate-100 flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500">
             <span className="font-semibold text-slate-900">{formatNumberBR(node.metrics.visitors)} cliques</span>
-            <span>CTR {(node.trafficConfig?.ctr ?? 4.8).toFixed(1)}%</span>
+            <span>{node.trafficConfig?.ctr !== undefined ? `CTR ${node.trafficConfig.ctr.toFixed(1)}%` : 'CTR —'}</span>
             <span className="font-semibold text-slate-900">{formatCurrencyBRL(node.metrics.cost)}</span>
           </div>
         </div>
@@ -458,7 +460,7 @@ export function NodeCardBody({
           <div className="min-w-0 flex-1">
             {renderEditableTitle('dark', 'text-[12.5px]')}
             <div className="text-[10px] text-slate-500 truncate mt-0.5">
-              Patrocinado · {node.trafficConfig?.utmCampaign || 'campanha_meta'}
+              Patrocinado{node.trafficConfig?.utmCampaign ? ` · ${node.trafficConfig.utmCampaign}` : ''}
             </div>
           </div>
         </div>
@@ -469,32 +471,25 @@ export function NodeCardBody({
             <div className="p-2.5 bg-gradient-to-br from-[#172554] via-[#1E3A5F] to-[#1E293B] text-white space-y-1.5">
               <div className="flex items-center justify-between text-[9.5px] text-blue-100/80">
                 <span className="font-medium">Feed & Reels</span>
-                <span className="inline-flex items-center gap-0.5 text-amber-200 font-mono tabular-nums">
-                  <Star className="w-2.5 h-2.5 fill-amber-200" /> 4.9
-                </span>
               </div>
               <div className="text-[11px] font-semibold leading-snug text-white/95">
-                {node.subtitle || 'Público Frio · Oferta Direta'}
+                {node.subtitle || '—'}
               </div>
             </div>
             <div className="px-2.5 py-1.5 bg-[#FAFBFD] flex items-center justify-between gap-2 border-t border-slate-200/75">
               <div className="flex items-center gap-2.5 text-[10px] text-slate-500 font-mono tabular-nums">
-                <span className="inline-flex items-center gap-1">
-                  <ThumbsUp className="w-3 h-3 text-slate-400" /> 1.4k
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <MessageSquare className="w-3 h-3 text-slate-400" /> 98
-                </span>
+                <ThumbsUp className="w-3 h-3 text-slate-400" />
+                <MessageSquare className="w-3 h-3 text-slate-400" />
               </div>
               <span className="px-2 py-0.5 rounded-md bg-slate-900 text-white text-[9.5px] font-medium shrink-0">
-                Saiba mais
+                CTA
               </span>
             </div>
           </div>
 
           <div className="flex items-center justify-between text-[10.5px] font-mono tabular-nums text-slate-500 px-0.5">
-            <span>CTR {(node.trafficConfig?.ctr ?? 2.1).toFixed(1)}%</span>
-            <span>CPC R$ {(node.trafficConfig?.cpc ?? 0.58).toFixed(2)}</span>
+            <span>{node.trafficConfig?.ctr !== undefined ? `CTR ${node.trafficConfig.ctr.toFixed(1)}%` : 'CTR —'}</span>
+            <span>{node.trafficConfig?.cpc !== undefined ? `CPC R$ ${node.trafficConfig.cpc.toFixed(2)}` : 'CPC —'}</span>
           </div>
         </div>
 
@@ -540,22 +535,21 @@ export function NodeCardBody({
           )}
 
           <div className="rounded-lg rounded-tr-xs bg-[#E6F4EC] border border-[#C6E3D2] px-3 py-2 text-[11.5px] text-slate-800 leading-relaxed whitespace-pre-wrap break-words">
-            {node.whatsappConfig?.exactMessage ||
-              (isGroup
-                ? 'Pessoal, faltam 2 horas para encerrar a condição especial no grupo VIP!'
-                : 'Defina a mensagem exata no inspetor...')}
+            {node.whatsappConfig?.exactMessage || '—'}
             <div className="flex items-center justify-end gap-1 mt-1 text-[9.5px] font-mono tabular-nums text-emerald-900/60">
-              <span>prazo {node.whatsappConfig?.followUpDeadlineHours ?? 2}h</span>
+              <span>
+                {node.whatsappConfig?.followUpDeadlineHours !== undefined
+                  ? `prazo ${node.whatsappConfig.followUpDeadlineHours}h`
+                  : 'prazo —'}
+              </span>
               <CheckCheck className="w-3.5 h-3.5 text-sky-600/85" />
             </div>
           </div>
 
-          {!isGroup && (
+          {!isGroup && node.whatsappConfig?.nextStep && (
             <div className="pt-1 flex items-start gap-1.5 text-[10.5px] text-slate-600 leading-snug px-0.5">
               <ArrowRight className="w-3 h-3 text-emerald-700 shrink-0 mt-0.5" />
-              <span className="break-words">
-                {node.whatsappConfig?.nextStep || 'Definir próximo passo operacional'}
-              </span>
+              <span className="break-words">{node.whatsappConfig.nextStep}</span>
             </div>
           )}
         </div>
@@ -564,9 +558,9 @@ export function NodeCardBody({
           node.metrics.bounceRate !== undefined ||
           node.metrics.optOutRate !== undefined) && (
           <div className="px-3.5 py-1 bg-[#FAFBFD] border-t border-slate-100 flex items-center justify-between text-[9.5px] font-mono tabular-nums text-slate-500">
-            <span>Entr. {node.metrics.deliveryRate ?? 98}%</span>
-            <span>Bounce {node.metrics.bounceRate ?? 0.5}%</span>
-            <span>Opt-out {node.metrics.optOutRate ?? 0.2}%</span>
+            <span>Entr. {node.metrics.deliveryRate !== undefined ? `${node.metrics.deliveryRate}%` : '—'}</span>
+            <span>Bounce {node.metrics.bounceRate !== undefined ? `${node.metrics.bounceRate}%` : '—'}</span>
+            <span>Opt-out {node.metrics.optOutRate !== undefined ? `${node.metrics.optOutRate}%` : '—'}</span>
           </div>
         )}
 
@@ -588,11 +582,11 @@ export function NodeCardBody({
         </div>
         <div className="p-3 space-y-2">
           <div className="text-[11px] text-slate-600 leading-snug">
-            {node.subtitle || 'Leads segmentados por tag / comportamento'}
+            {node.subtitle || '—'}
           </div>
           <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-500">
             <span className="font-semibold text-slate-900">{formatNumberBR(node.metrics.visitors)} contatos</span>
-            <span className="text-emerald-700 font-medium">Higienizada</span>
+            <span className="text-slate-500 font-medium">Base</span>
           </div>
         </div>
       </div>
@@ -752,11 +746,14 @@ export function NodeCardBody({
     const detailLine =
       node.type === 'auto_trigger'
         ? cfg?.triggerEvent === 'conversion_below'
-          ? `Conversão < ${cfg.thresholdPercent ?? 10}%`
-          : AUTOMATION_TRIGGER_LABELS[cfg?.triggerEvent ?? 'pix_pending']
+          ? `Conversão < ${cfg.thresholdPercent ?? 0}%`
+          : cfg?.triggerEvent
+            ? AUTOMATION_TRIGGER_LABELS[cfg.triggerEvent]
+            : 'Gatilho não definido'
         : node.type === 'auto_wait'
           ? (() => {
-              const mins = Math.max(0, Number(cfg?.waitMinutes ?? 15));
+              if (cfg?.waitMinutes === undefined) return 'Tempo não definido';
+              const mins = Math.max(0, Number(cfg.waitMinutes));
               return mins >= 1440 && mins % 1440 === 0
                 ? `Aguardar ${mins / 1440} dia(s)`
                 : mins >= 60 && mins % 60 === 0
@@ -764,15 +761,19 @@ export function NodeCardBody({
                   : `Aguardar ${mins} min`;
             })()
           : node.type === 'auto_condition'
-            ? AUTOMATION_CONDITION_LABELS[cfg?.conditionKind ?? 'not_paid']
-            : AUTOMATION_ACTION_LABELS[cfg?.actionKind ?? 'whatsapp_message'];
+            ? cfg?.conditionKind
+              ? AUTOMATION_CONDITION_LABELS[cfg.conditionKind]
+              : 'Condição não definida'
+            : cfg?.actionKind
+              ? AUTOMATION_ACTION_LABELS[cfg.actionKind]
+              : 'Ação não definida';
 
     const subHint =
       node.type === 'auto_action'
         ? cfg?.actionKind === 'webhook_post'
-          ? cfg.webhookUrl || 'Defina URL n8n / Make'
-          : cfg?.message || 'Configure a mensagem / aviso'
-        : node.subtitle || 'Conecte ao fluxo Maestro';
+          ? cfg.webhookUrl || '—'
+          : cfg?.message || '—'
+        : node.subtitle || '—';
 
     return (
       <div className="flex flex-col h-full">
@@ -826,7 +827,7 @@ export function NodeCardBody({
         <div className="p-3 space-y-2">
           <div className="text-[11px] text-slate-700 truncate">
             <span className="font-semibold text-violet-900">Se:</span>{' '}
-            {node.themeConfig?.conditionExpr || node.subtitle || 'Respondeu ou abriu link?'}
+            {node.themeConfig?.conditionExpr || node.subtitle || '—'}
           </div>
           <div className="grid grid-cols-2 gap-1.5 text-[10px] font-mono tabular-nums">
             <div className="rounded-md bg-[#F0F7F4] border border-emerald-700/15 px-2 py-1 text-emerald-800 font-semibold text-center">
@@ -848,8 +849,8 @@ export function NodeCardBody({
   // 12. WIDE INBOX ENVELOPE BAR — Email Broadcast / Sequence / Resend
   // ============================================================================
   if (isEmail) {
-    const openRate = node.metrics.openRate ?? 38;
-    const clickRate = node.metrics.clickRate ?? node.metrics.conversionRate;
+    const openRate = node.metrics.openRate;
+    const clickRate = node.metrics.clickRate;
     return (
       <div className="flex flex-col">
         <div className="h-[2.5px] w-full bg-amber-600/65 rounded-t-xl" />
@@ -857,32 +858,35 @@ export function NodeCardBody({
           <Mail className="w-3.5 h-3.5 text-amber-800 shrink-0" />
           <div className="min-w-0 flex-1">{renderEditableTitle('dark')}</div>
           <span className="text-[10px] font-mono tabular-nums font-medium text-amber-900/80 shrink-0">
-            {node.type === 'email_resend_unopened' ? 'Reenvio 24h' : `${openRate}% abr.`}
+            {node.type === 'email_resend_unopened' ? 'Reenvio' : openRate !== undefined ? `${openRate}% abr.` : '—'}
           </span>
         </div>
 
         <div className="p-3 space-y-2">
           <div className="text-[11.5px] text-slate-700 leading-snug break-words">
             <span className="font-medium text-slate-500">Assunto: </span>
-            {node.themeConfig?.emailSubject || node.subtitle || node.label}
+            {node.themeConfig?.emailSubject || node.subtitle || '—'}
           </div>
 
           <div className="space-y-1.5">
             <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden flex">
-              <div style={{ width: `${Math.min(100, openRate)}%` }} className="bg-amber-600/75 h-full rounded-full" />
+              <div
+                style={{ width: `${Math.min(100, openRate ?? 0)}%` }}
+                className="bg-amber-600/75 h-full rounded-full"
+              />
             </div>
             <div className="flex justify-between text-[10px] font-mono tabular-nums text-slate-500">
               <span>{formatNumberBR(node.metrics.visitors)} envios</span>
-              <span>Abertura {openRate}%</span>
-              <span className="text-slate-900 font-semibold">Clique {clickRate}%</span>
+              <span>Abertura {openRate !== undefined ? `${openRate}%` : '—'}</span>
+              <span className="text-slate-900 font-semibold">Clique {clickRate !== undefined ? `${clickRate}%` : '—'}</span>
             </div>
             {(node.metrics.deliveryRate !== undefined ||
               node.metrics.bounceRate !== undefined ||
               node.metrics.optOutRate !== undefined) && (
               <div className="pt-1 border-t border-slate-100 flex justify-between text-[9.5px] font-mono tabular-nums text-slate-400">
-                <span>Entr. {node.metrics.deliveryRate ?? 98}%</span>
-                <span>Bounce {node.metrics.bounceRate ?? 1.2}%</span>
-                <span>Descad. {node.metrics.optOutRate ?? 0.3}%</span>
+                <span>Entr. {node.metrics.deliveryRate !== undefined ? `${node.metrics.deliveryRate}%` : '—'}</span>
+                <span>Bounce {node.metrics.bounceRate !== undefined ? `${node.metrics.bounceRate}%` : '—'}</span>
+                <span>Descad. {node.metrics.optOutRate !== undefined ? `${node.metrics.optOutRate}%` : '—'}</span>
               </div>
             )}
           </div>
@@ -904,7 +908,7 @@ export function NodeCardBody({
           <div className="min-w-0 flex-1">
             {renderEditableTitle('dark')}
             <div className="text-[11px] font-medium text-amber-800/90 mt-0.5">
-              {node.subtitle || `+ ${formatCurrencyBRL(ticket || 67)} no checkout`}
+              {node.subtitle || (ticket > 0 ? `+ ${formatCurrencyBRL(ticket)} no checkout` : '—')}
             </div>
           </div>
         </div>
@@ -1059,15 +1063,17 @@ export function NodeCardBody({
   // 17. COMMERCIAL CALL / CLOSER CARD
   // ============================================================================
   if (isSalesCall) {
-    const showRate = node.themeConfig?.showRate ?? 76;
-    const duration = node.themeConfig?.callDurationMin ?? 30;
+    const showRate = node.themeConfig?.showRate;
+    const duration = node.themeConfig?.callDurationMin;
     return (
       <div className="flex flex-col">
         <div className="h-[2.5px] w-full bg-amber-600/75 rounded-t-xl" />
         <div className="px-3.5 py-2.5 bg-[#FFFBF2] border-b border-amber-900/[0.06] flex items-center gap-2">
           <CalendarClock className="w-3.5 h-3.5 text-amber-800 shrink-0" />
           <div className="min-w-0 flex-1">{renderEditableTitle('dark')}</div>
-          <span className="text-[10px] font-mono tabular-nums text-amber-900/75 shrink-0">{duration}m</span>
+          <span className="text-[10px] font-mono tabular-nums text-amber-900/75 shrink-0">
+            {duration !== undefined ? `${duration}m` : '—'}
+          </span>
         </div>
 
         <div className="p-3.5 space-y-2.5">
@@ -1077,10 +1083,10 @@ export function NodeCardBody({
           <div className="space-y-1.5">
             <div className="flex justify-between text-[11px] font-mono tabular-nums text-slate-600">
               <span>Comparecimento</span>
-              <span className="font-semibold text-slate-900">{showRate}%</span>
+              <span className="font-semibold text-slate-900">{showRate !== undefined ? `${showRate}%` : '—'}</span>
             </div>
             <div className="h-1.5 w-full bg-slate-100 rounded-full overflow-hidden">
-              <div style={{ width: `${Math.min(100, showRate)}%` }} className="h-full bg-amber-600/75 rounded-full" />
+              <div style={{ width: `${Math.min(100, showRate ?? 0)}%` }} className="h-full bg-amber-600/75 rounded-full" />
             </div>
           </div>
         </div>
@@ -1108,7 +1114,7 @@ export function NodeCardBody({
         </div>
         <div className="rounded bg-slate-900 border border-slate-800 px-2.5 py-1.5 text-[11px] font-mono text-emerald-300 break-all">
           {node.themeConfig?.webhookEndpoint ||
-            (node.type === 'crm_tag' ? 'tag: comprador_vip' : 'POST /api/v1/webhooks/generic')}
+            (node.type === 'crm_tag' ? 'Sem tag definida' : 'Sem endpoint definido')}
         </div>
         <div className="flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-400">
           <span>{formatNumberBR(node.metrics.visitors)} eventos</span>
@@ -1165,7 +1171,7 @@ export function NodeCardBody({
             </div>
             <div className="min-w-0 flex-1">{renderEditableTitle('dark', 'text-[12px]')}</div>
             <span className="text-[10px] font-mono tabular-nums text-slate-400 shrink-0">
-              {isVoice ? '0:28' : 'agora'}
+              {isVoice ? 'áudio' : '—'}
             </span>
           </div>
           {isVoice ? (
@@ -1178,20 +1184,20 @@ export function NodeCardBody({
                   <span
                     key={idx}
                     style={{ height: h }}
-                    className={`w-[3px] rounded-full ${idx < 5 ? 'bg-violet-600/80' : 'bg-violet-300/80'}`}
+                    className="w-[3px] rounded-full bg-violet-300/80"
                   />
                 ))}
               </div>
             </div>
           ) : (
             <div className="text-[11px] text-slate-600 leading-snug break-words">
-              {node.themeConfig?.emailSubject || 'Seu acesso com condição especial expira hoje.'}
+              {node.themeConfig?.emailSubject || '—'}
             </div>
           )}
           <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-500">
             <span>{formatNumberBR(node.metrics.visitors)} envios</span>
             <span className={`font-semibold ${isVoice ? 'text-violet-800' : 'text-orange-800'}`}>
-              {node.metrics.openRate ?? 74}% leitura
+              {node.metrics.openRate !== undefined ? `${node.metrics.openRate}% leitura` : 'leitura —'}
             </span>
             <span>{node.metrics.conversionRate}% cliq.</span>
           </div>
@@ -1229,16 +1235,7 @@ export function NodeCardBody({
           <div className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-50 border border-slate-200 text-[10.5px] font-mono text-slate-700">
             <Link2 className="w-3 h-3 text-indigo-600 shrink-0" />
             <span className="truncate">
-              {node.trafficConfig?.utmCampaign ||
-                (node.type === 'manychat_dm'
-                  ? 'gatilho: "QUERO" no Reels'
-                  : node.type === 'qr_offline'
-                    ? 'qr.evento/checkin'
-                    : node.type === 'influencer_collab'
-                      ? '@criador · cupom 10%'
-                      : node.type === 'affiliate'
-                        ? 'ref=parceiro'
-                        : 'bio.link/oferta')}
+              {node.trafficConfig?.utmCampaign || '—'}
             </span>
           </div>
         </div>
@@ -1267,7 +1264,10 @@ export function NodeCardBody({
         </div>
         {node.type === 'video_retention' && (
           <div className="h-1.5 w-full bg-blue-100 rounded-full overflow-hidden">
-            <div className="h-full w-3/4 bg-blue-600 rounded-full" />
+            <div
+              className="h-full bg-blue-600 rounded-full"
+              style={{ width: `${Math.min(100, Math.max(0, node.metrics.conversionRate))}%` }}
+            />
           </div>
         )}
         <div className="pt-1.5 border-t border-slate-100 flex items-center justify-between text-[11px] font-mono tabular-nums">
@@ -1371,12 +1371,6 @@ function FullPageAnatomy({ type, ticket }: { type: NodeTypeId; ticket: number })
   if (type === 'vsl') {
     return (
       <div className="space-y-2.5 select-none">
-        <div className="text-center space-y-0.5">
-          <div className="text-[10.5px] font-semibold text-slate-900 leading-tight">
-            Assista à apresentação completa
-          </div>
-          <div className="text-[9px] text-slate-500">Sem enrolação · 12 min</div>
-        </div>
         <div className="h-24 rounded-lg bg-gradient-to-br from-[#0F172A] to-[#1E293B] flex items-center justify-center relative border border-slate-900/10">
           <div className="w-9 h-9 rounded-full bg-white/12 border border-white/25 backdrop-blur-xs flex items-center justify-center">
             <Play className="w-3.5 h-3.5 fill-white text-white ml-0.5" />
@@ -1384,22 +1378,10 @@ function FullPageAnatomy({ type, ticket }: { type: NodeTypeId; ticket: number })
           <span className="absolute top-2 left-2 px-1.5 py-0.5 rounded bg-white/15 text-[7.5px] font-mono font-semibold text-white/90">
             VSL
           </span>
-          <div className="absolute bottom-2 left-2.5 right-2.5 h-[3px] bg-white/15 rounded-full overflow-hidden">
-            <div className="h-full w-3/5 bg-blue-400/90 rounded-full" />
-          </div>
-        </div>
-        <div className="space-y-1 px-0.5 text-[9.5px] text-slate-600">
-          {['Método passo a passo validado', 'Acesso imediato à área VIP', 'Garantia incondicional 7 dias'].map(
-            (bullet) => (
-              <div key={bullet} className="flex items-center gap-1.5">
-                <Check className="w-3 h-3 text-emerald-700/80 shrink-0" />
-                <span className="truncate">{bullet}</span>
-              </div>
-            ),
-          )}
+          <div className="absolute bottom-2 left-2.5 right-2.5 h-[3px] bg-white/15 rounded-full overflow-hidden" />
         </div>
         <div className="h-6 bg-slate-900 rounded-md text-[8.5px] font-semibold text-white flex items-center justify-center tracking-wide">
-          Garantir minha vaga
+          CTA
         </div>
       </div>
     );
@@ -1409,31 +1391,27 @@ function FullPageAnatomy({ type, ticket }: { type: NodeTypeId; ticket: number })
     const isQuiz = type === 'quiz_interactive';
     return (
       <div className="space-y-2.5 select-none">
-        <div className="h-14 rounded-lg bg-gradient-to-br from-[#1E293B] to-[#312E81] text-white px-2.5 flex flex-col justify-center">
+        <div className="h-12 rounded-lg bg-gradient-to-br from-[#1E293B] to-[#312E81] text-white px-2.5 flex flex-col justify-center">
           <span className="text-[8px] font-medium text-indigo-200">
-            {isQuiz ? 'Pergunta 1 de 4' : 'Reportagem · Presell'}
+            {isQuiz ? 'Quiz' : 'Presell'}
           </span>
-          <span className="text-[10.5px] font-semibold leading-tight mt-0.5">
-            {isQuiz ? 'Qual seu momento atual?' : 'Diagnóstico Interativo'}
+          <span className="text-[10px] font-semibold leading-tight mt-0.5">
+            {isQuiz ? 'Perguntas' : 'Conteúdo'}
           </span>
         </div>
         <div className="space-y-1.5">
-          {[
-            { k: 'A', label: 'Quero escalar agora' },
-            { k: 'B', label: 'Estou começando do zero' },
-            { k: 'C', label: 'Quero recuperar minha base' },
-          ].map((opt) => (
+          {['A', 'B', 'C'].map((k) => (
             <div
-              key={opt.k}
-              className="flex items-center gap-2 px-2 py-1 rounded-md border border-slate-200/80 bg-[#FAFBFD] text-[9.5px] text-slate-700"
+              key={k}
+              className="flex items-center gap-2 px-2 py-1 rounded-md border border-slate-200/80 bg-[#FAFBFD] text-[9.5px] text-slate-500"
             >
-              <span className="font-mono font-semibold text-indigo-700">{opt.k}</span>
-              <span className="truncate">{opt.label}</span>
+              <span className="font-mono font-semibold text-indigo-700">{k}</span>
+              <span className="h-1.5 flex-1 rounded bg-slate-200" />
             </div>
           ))}
         </div>
         <div className="h-5 bg-slate-900 rounded-md text-[8.5px] font-semibold text-white flex items-center justify-center">
-          Ver resultado
+          CTA
         </div>
       </div>
     );
@@ -1445,15 +1423,12 @@ function FullPageAnatomy({ type, ticket }: { type: NodeTypeId; ticket: number })
         <div className="rounded-lg bg-[#F2F8F5] border border-emerald-900/[0.08] p-2.5 flex items-center gap-2.5">
           <BrandLogo brand="whatsapp" className="w-6 h-6 shrink-0" />
           <div className="min-w-0">
-            <div className="text-[10px] font-semibold text-slate-900">Grupo VIP Silencioso</div>
-            <div className="text-[8.5px] text-emerald-800/80">Link e bônus exclusivos</div>
+            <div className="text-[10px] font-semibold text-slate-900">Grupo WhatsApp</div>
+            <div className="text-[8.5px] text-emerald-800/80">Entrada</div>
           </div>
         </div>
-        <div className="text-[9px] text-slate-500 text-center">
-          842 pessoas entraram hoje
-        </div>
         <div className="h-6 bg-[#15803D] rounded-md text-[8.5px] font-semibold text-white flex items-center justify-center">
-          Entrar no grupo WhatsApp
+          CTA
         </div>
       </div>
     );
@@ -1465,26 +1440,17 @@ function FullPageAnatomy({ type, ticket }: { type: NodeTypeId; ticket: number })
         <div className="flex items-center justify-between text-[9px] font-semibold text-slate-700">
           <span className="inline-flex items-center gap-1">
             <Calendar className="w-3 h-3 text-slate-500" />
-            Escolha dia e horário
+            Agenda
           </span>
-          <span className="font-mono text-slate-500">30 min</span>
+          <span className="font-mono text-slate-400">—</span>
         </div>
-        <div className="grid grid-cols-3 gap-1 text-center text-[8.5px] font-mono tabular-nums">
-          {['10:00', '14:30', '16:00', '17:30', '19:00', '20:00'].map((slot, i) => (
-            <div
-              key={slot}
-              className={`py-1 rounded-md border ${
-                i === 1
-                  ? 'bg-slate-900 text-white border-slate-900 font-semibold'
-                  : 'bg-[#FAFBFD] text-slate-700 border-slate-200/80'
-              }`}
-            >
-              {slot}
-            </div>
+        <div className="grid grid-cols-3 gap-1">
+          {[1, 2, 3, 4, 5, 6].map((slot) => (
+            <div key={slot} className="h-5 rounded-md border bg-[#FAFBFD] border-slate-200/80" />
           ))}
         </div>
         <div className="h-5 bg-slate-900 rounded-md text-[8.5px] font-semibold text-white flex items-center justify-center">
-          Confirmar reunião
+          Confirmar
         </div>
       </div>
     );
@@ -1498,18 +1464,14 @@ function FullPageAnatomy({ type, ticket }: { type: NodeTypeId; ticket: number })
             <ShoppingBag className="w-4 h-4 text-orange-700" />
           </div>
           <div className="min-w-0 flex-1">
-            <div className="text-[10px] font-semibold text-slate-900 truncate">Kit Produto Principal</div>
+            <div className="text-[10px] font-semibold text-slate-900 truncate">Carrinho</div>
             <div className="text-[9.5px] font-mono font-semibold text-emerald-700">
-              {ticket > 0 ? formatCurrencyBRL(ticket) : 'R$ 189'}
+              {ticket > 0 ? formatCurrencyBRL(ticket) : '—'}
             </div>
           </div>
         </div>
-        <div className="flex items-center justify-between text-[9px] text-slate-500 px-0.5">
-          <span>Frete grátis</span>
-          <span className="text-emerald-700 font-medium">Em estoque</span>
-        </div>
         <div className="h-5 bg-slate-900 rounded-md text-[8.5px] font-semibold text-white flex items-center justify-center">
-          Ir para o checkout
+          Checkout
         </div>
       </div>
     );
@@ -1519,17 +1481,16 @@ function FullPageAnatomy({ type, ticket }: { type: NodeTypeId; ticket: number })
     return (
       <div className="space-y-2 select-none">
         <div className="rounded-lg bg-[#1E1B4B] text-white p-2 flex items-center justify-between">
-          <span className="text-[9.5px] font-semibold">Portal do Aluno</span>
-          <span className="text-[8.5px] font-mono text-emerald-300">25% concl.</span>
+          <span className="text-[9.5px] font-semibold">Área de Membros</span>
         </div>
         <div className="space-y-1">
-          {['Mód. 1: Boas-vindas', 'Mód. 2: Primeiros Resultados', 'Bônus Exclusivo'].map((mod, i) => (
+          {[1, 2, 3].map((i) => (
             <div
-              key={mod}
-              className="flex items-center gap-1.5 px-2 py-1 rounded-md border border-slate-200/80 bg-[#FAFBFD] text-[9px] text-slate-700"
+              key={i}
+              className="flex items-center gap-1.5 px-2 py-1 rounded-md border border-slate-200/80 bg-[#FAFBFD] text-[9px] text-slate-500"
             >
-              <Play className={`w-2.5 h-2.5 shrink-0 ${i === 0 ? 'text-emerald-700' : 'text-indigo-600'}`} />
-              <span className="truncate">{mod}</span>
+              <Play className="w-2.5 h-2.5 shrink-0 text-indigo-600" />
+              <span className="h-1.5 flex-1 rounded bg-slate-200" />
             </div>
           ))}
         </div>
@@ -1541,22 +1502,16 @@ function FullPageAnatomy({ type, ticket }: { type: NodeTypeId; ticket: number })
     return (
       <div className="space-y-2 select-none">
         <div className="rounded-lg bg-gradient-to-br from-[#0F172A] to-[#1E3A5F] text-white p-2.5 space-y-1.5">
-          <div className="text-[10.5px] font-semibold leading-tight">Promessa principal da oferta</div>
-          <div className="text-[8.5px] text-slate-300">Prova social e benefício imediato</div>
-          <div className="h-4 bg-white text-slate-900 rounded text-[8px] font-semibold flex items-center justify-center w-2/3">
-            Começar agora
+          <div className="h-2 w-4/5 rounded bg-white/75" />
+          <div className="h-1.5 w-3/5 rounded bg-white/35" />
+          <div className="h-4 bg-white text-slate-900 rounded text-[8px] font-semibold flex items-center justify-center w-2/5 mt-1">
+            CTA
           </div>
         </div>
-        <div className="grid grid-cols-3 gap-1.5 text-center text-[8px] font-medium text-slate-600">
-          {['Rápido', 'Garantido', 'Suporte'].map((b) => (
-            <div key={b} className="rounded-md border border-slate-200/80 bg-[#FAFBFD] py-1.5 px-1">
-              {b}
-            </div>
+        <div className="grid grid-cols-3 gap-1.5">
+          {[1, 2, 3].map((b) => (
+            <div key={b} className="h-5 rounded-md border border-slate-200/80 bg-[#FAFBFD]" />
           ))}
-        </div>
-        <div className="px-1 flex items-center gap-1.5 text-[8.5px] text-slate-500">
-          <Star className="w-3 h-3 text-amber-500 fill-amber-400 shrink-0" />
-          <span className="truncate">+1.200 clientes avaliam 4.9/5</span>
         </div>
       </div>
     );
@@ -1568,17 +1523,15 @@ function FullPageAnatomy({ type, ticket }: { type: NodeTypeId; ticket: number })
         <div className="flex items-center justify-between text-[9.5px] text-emerald-800 bg-[#F2F9F5] border border-emerald-900/[0.08] rounded-md px-2 py-1">
           <span className="inline-flex items-center gap-1 font-medium">
             <Lock className="w-3 h-3 text-emerald-700" />
-            Pagamento seguro
+            Checkout
           </span>
           <span className="font-mono tabular-nums font-semibold">
-            {ticket > 0 ? formatCurrencyBRL(ticket) : 'Checkout'}
+            {ticket > 0 ? formatCurrencyBRL(ticket) : '—'}
           </span>
         </div>
         <div className="grid grid-cols-5 gap-2">
           <div className="col-span-3 space-y-1.5">
-            <div className="h-4 bg-[#FAFBFD] border border-slate-200 rounded px-1.5 flex items-center text-[8px] text-slate-400">
-              Nome e CPF
-            </div>
+            <div className="h-4 bg-[#FAFBFD] border border-slate-200 rounded" />
             <div className="grid grid-cols-2 gap-1">
               <div className="h-5 rounded bg-[#F0FAF9] border border-teal-600/40 text-[8px] font-semibold text-teal-800 flex items-center justify-center gap-1">
                 <BrandLogo brand="pix" className="w-3 h-3" />
@@ -1590,17 +1543,13 @@ function FullPageAnatomy({ type, ticket }: { type: NodeTypeId; ticket: number })
               </div>
             </div>
             <div className="h-5 bg-[#065F46] rounded text-[8px] font-semibold text-white flex items-center justify-center">
-              Finalizar compra
+              Pagar
             </div>
           </div>
           <div className="col-span-2 rounded-md border border-slate-200/80 bg-[#FAFBFD] p-1.5 flex flex-col justify-between text-[8px]">
             <span className="font-semibold text-slate-700">Resumo</span>
-            <div className="space-y-0.5 text-slate-500">
-              <div className="truncate">Oferta Core</div>
-              <div className="text-emerald-700 font-medium">Acesso 1 ano</div>
-            </div>
             <div className="pt-1 border-t border-slate-200/80 font-mono tabular-nums font-semibold text-slate-900">
-              {ticket > 0 ? formatCurrencyBRL(ticket) : '12x'}
+              {ticket > 0 ? formatCurrencyBRL(ticket) : '—'}
             </div>
           </div>
         </div>
@@ -1612,20 +1561,14 @@ function FullPageAnatomy({ type, ticket }: { type: NodeTypeId; ticket: number })
     return (
       <div className="space-y-2 py-0.5 select-none">
         <div className="flex justify-between text-[8px] font-mono text-slate-500 font-medium">
-          <span>Passo 2 de 3</span>
-          <span className="text-emerald-700">Oferta única</span>
+          <span>Upsell</span>
+          <span className="text-emerald-700">{ticket > 0 ? formatCurrencyBRL(ticket) : '—'}</span>
         </div>
-        <div className="h-1 w-full bg-slate-100 rounded-full overflow-hidden">
-          <div className="h-full w-2/3 bg-emerald-600/80 rounded-full" />
-        </div>
-        <div className="text-center">
-          <div className="text-[10px] font-semibold text-slate-900">Complete seu pedido com desconto</div>
-          <div className="text-[8.5px] text-slate-500">Sem digitar cartão novamente</div>
-        </div>
+        <div className="h-1 w-full bg-slate-100 rounded-full overflow-hidden" />
         <div className="h-6 bg-[#065F46] rounded-md text-[8.5px] font-semibold text-white flex items-center justify-center">
-          Adicionar com 1 clique
+          Aceitar
         </div>
-        <div className="text-center text-[8px] text-slate-400">Continuar sem oferta</div>
+        <div className="text-center text-[8px] text-slate-400">Recusar</div>
       </div>
     );
   }
@@ -1633,13 +1576,12 @@ function FullPageAnatomy({ type, ticket }: { type: NodeTypeId; ticket: number })
   if (type === 'downsell') {
     return (
       <div className="space-y-2 py-1 text-center select-none">
-        <div className="flex items-center justify-center gap-2">
-          <span className="text-[11px] text-slate-400 line-through font-mono">R$ 497</span>
-          <span className="text-[9.5px] font-semibold text-amber-800">-50% OFF</span>
+        <div className="text-[11px] font-mono font-semibold text-slate-800">
+          {ticket > 0 ? formatCurrencyBRL(ticket) : '—'}
         </div>
-        <div className="text-[10px] font-semibold text-slate-800">Versão essencial parcelada</div>
+        <div className="text-[9.5px] text-slate-500">Downsell</div>
         <div className="h-6 bg-slate-900 rounded-md text-[8.5px] font-semibold text-white flex items-center justify-center">
-          Aproveitar condição
+          CTA
         </div>
       </div>
     );
@@ -1651,20 +1593,20 @@ function FullPageAnatomy({ type, ticket }: { type: NodeTypeId; ticket: number })
         <div className="grid grid-cols-3 gap-1.5 h-24">
           <div className="col-span-2 rounded-md bg-slate-900 relative flex items-center justify-center">
             <span className="absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded bg-rose-600/90 text-[7px] font-semibold text-white">
-              Ao vivo
+              Live
             </span>
             <Play className="w-5 h-5 fill-white/90 text-white/90" />
           </div>
           <div className="rounded-md bg-[#FAFBFD] border border-slate-200/80 p-1.5 flex flex-col justify-between text-[7.5px]">
             <span className="font-semibold text-slate-600">Chat</span>
-            <div className="space-y-1 text-slate-700">
-              <div className="bg-white border border-slate-200/70 rounded px-1 py-0.5 truncate">Top demais!</div>
-              <div className="bg-[#F2F9F5] border border-emerald-900/10 rounded px-1 py-0.5 truncate">Quero o link</div>
+            <div className="space-y-1">
+              <div className="h-2.5 bg-white border border-slate-200/70 rounded" />
+              <div className="h-2.5 bg-white border border-slate-200/70 rounded" />
             </div>
           </div>
         </div>
         <div className="h-5 bg-slate-900 rounded-md text-[8px] font-semibold text-white flex items-center justify-center">
-          Oferta liberada na tela
+          CTA
         </div>
       </div>
     );
@@ -1676,15 +1618,13 @@ function FullPageAnatomy({ type, ticket }: { type: NodeTypeId; ticket: number })
         <div className="rounded-lg bg-[#F4F6FD] border border-indigo-900/[0.08] p-2 flex items-center gap-2">
           <Video className="w-4 h-4 text-indigo-700 shrink-0" />
           <div className="min-w-0">
-            <div className="text-[10px] font-semibold text-slate-900">Aula ao vivo gratuita</div>
-            <div className="text-[8.5px] text-slate-500">Quinta · 20h00</div>
+            <div className="text-[10px] font-semibold text-slate-900">Inscrição</div>
+            <div className="text-[8.5px] text-slate-400">Data / horário —</div>
           </div>
         </div>
-        <div className="h-5 bg-[#FAFBFD] border border-slate-200 rounded px-2 flex items-center text-[8px] text-slate-400">
-          Seu e-mail e WhatsApp...
-        </div>
+        <div className="h-5 bg-[#FAFBFD] border border-slate-200 rounded" />
         <div className="h-5 bg-slate-900 rounded-md text-[8.5px] font-semibold text-white flex items-center justify-center">
-          Garantir vaga gratuita
+          CTA
         </div>
       </div>
     );
@@ -1694,16 +1634,14 @@ function FullPageAnatomy({ type, ticket }: { type: NodeTypeId; ticket: number })
     return (
       <div className="space-y-2 select-none">
         <div className="flex items-center justify-between text-[8px] font-mono text-slate-500">
-          <span>Aplicação</span>
-          <span>1/4</span>
+          <span>Formulário</span>
+          <span>—</span>
         </div>
-        {['Qual seu faturamento mensal?', 'Qual seu principal objetivo?'].map((q) => (
-          <div key={q} className="px-2 py-1.5 bg-[#FAFBFD] border border-slate-200/80 rounded-md text-[8.5px] text-slate-600 truncate">
-            {q}
-          </div>
+        {[1, 2].map((q) => (
+          <div key={q} className="h-5 px-2 bg-[#FAFBFD] border border-slate-200/80 rounded-md" />
         ))}
         <div className="h-5 bg-slate-900 rounded-md text-[8.5px] font-semibold text-white flex items-center justify-center">
-          Enviar aplicação
+          Enviar
         </div>
       </div>
     );
@@ -1715,9 +1653,9 @@ function FullPageAnatomy({ type, ticket }: { type: NodeTypeId; ticket: number })
         <div className="w-8 h-8 rounded-full bg-[#F2F9F5] ring-1 ring-inset ring-emerald-700/20 flex items-center justify-center">
           <Check className="w-4 h-4 text-emerald-700 stroke-[2.5]" />
         </div>
-        <div className="text-[11px] font-semibold text-slate-900">Pedido confirmado</div>
+        <div className="text-[11px] font-semibold text-slate-900">Obrigado</div>
         <div className="h-5 bg-slate-900 rounded-md w-4/5 text-[8px] font-semibold text-white flex items-center justify-center">
-          Acessar área de membros
+          CTA
         </div>
       </div>
     );
@@ -1726,14 +1664,10 @@ function FullPageAnatomy({ type, ticket }: { type: NodeTypeId; ticket: number })
   /* optin */
   return (
     <div className="space-y-2 py-1 select-none">
-      <div className="text-[10.5px] font-semibold text-slate-900 leading-tight">
-        Baixe o material gratuito
-      </div>
-      <div className="h-5 bg-[#FAFBFD] border border-slate-200 rounded px-2 flex items-center text-[8px] text-slate-400">
-        Seu melhor e-mail e WhatsApp...
-      </div>
+      <div className="h-2.5 w-3/4 rounded bg-slate-200" />
+      <div className="h-5 bg-[#FAFBFD] border border-slate-200 rounded" />
       <div className="h-5 bg-slate-900 rounded-md text-[8.5px] font-semibold text-white flex items-center justify-center">
-        Receber material
+        CTA
       </div>
     </div>
   );
