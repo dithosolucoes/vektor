@@ -543,6 +543,10 @@ export function requireRole(minRole: WorkspaceRole) {
   };
 }
 
+export function listAuthAccountsForSync(): SafeAuthUser[] {
+  return readAuthStore().accounts.map(toSafeUser);
+}
+
 export function resetAuthStoreForTests(): void {
   if (fs.existsSync(AUTH_FILE)) fs.rmSync(AUTH_FILE, { force: true });
 }

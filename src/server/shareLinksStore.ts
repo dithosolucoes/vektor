@@ -5,9 +5,13 @@ import { getDirectChildFunnelIds } from '../shared/fractalFunnel.ts';
 import type {
   PublicShareAssetMeta,
   PublicShareSnapshot,
+  ShareAuditEvent,
+  ShareAuditEventKind,
   ShareLinkCreateInput,
   ShareLinkMeta,
   ShareLinkUpdateInput,
+  ShareReviewEntry,
+  ShareReviewKind,
 } from '../shared/shareTypes.ts';
 import type { Funnel, FunnelAssetRecord, FunnelNode, ProductRecord } from '../shared/types.ts';
 
@@ -20,6 +24,8 @@ interface StoredShareLinkRecord {
   showFinancials: boolean;
   showDossier: boolean;
   allowExport: boolean;
+  allowComments: boolean;
+  passwordHash?: string;
   active: boolean;
   tokenHash: string;
   tokenPreview: string;
@@ -28,10 +34,15 @@ interface StoredShareLinkRecord {
   lastViewedAt?: string | null;
   viewCount: number;
   createdBy?: string;
+  brandName?: string;
+  brandColor?: string;
+  brandLogoUrl?: string;
+  reviews: ShareReviewEntry[];
 }
 
 interface ShareLinksFile {
   items: StoredShareLinkRecord[];
+  auditLog?: ShareAuditEvent[];
 }
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
@@ -44,10 +55,119 @@ const SECRET_KEY_REGEX =
 
 const lastViewWriteById = new Map<string, number>();
 
+const EPHEMERAL_UNLOCK_SECRET = crypto.randomBytes(32);
+function getUnlockSigningKey(): Buffer {
+  const fromEnv = process.env.SESSION_SECRET?.trim();
+  return fromEnv ? crypto.createHash('sha256').update(`share:${fromEnv}`).digest() : EPHEMERAL_UNLOCK_SECRET;
+}
+
+function hashPassword(password: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return `${salt}:${hash}`;
+}
+
+export function verifyPasswordHash(password: string, stored?: string): boolean {
+  if (!stored || !stored.includes(':')) return false;
+  const [salt, expectedHex] = stored.split(':');
+  if (!salt || !expectedHex) return false;
+  try {
+    const actual = crypto.scryptSync(password, salt, 64);
+    const expected = Buffer.from(expectedHex, 'hex');
+    return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
+  } catch {
+    return false;
+  }
+}
+
+export function signShareUnlockToken(shareId: string): string {
+  const payload = Buffer.from(
+    JSON.stringify({ sid: shareId, exp: Date.now() + 6 * 60 * 60 * 1000 }),
+    'utf8',
+  ).toString('base64url');
+  const sig = crypto.createHmac('sha256', getUnlockSigningKey()).update(payload).digest('base64url');
+  return `${payload}.${sig}`;
+}
+
+export function verifyShareUnlockToken(token: string | undefined, expectedShareId: string): boolean {
+  if (!token || !token.includes('.')) return false;
+  const [payload, sig] = token.split('.');
+  const expectedSig = crypto
+    .createHmac('sha256', getUnlockSigningKey())
+    .update(payload)
+    .digest('base64url');
+  const a = Buffer.from(sig);
+  const b = Buffer.from(expectedSig);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return false;
+  try {
+    const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+      sid: string;
+      exp: number;
+    };
+    return parsed.sid === expectedShareId && parsed.exp > Date.now();
+  } catch {
+    return false;
+  }
+}
+
 function ensureDataDir(): void {
   if (!fs.existsSync(DATA_DIR)) {
     fs.mkdirSync(DATA_DIR, { recursive: true });
   }
+}
+
+function normalizeRecord(rec: Partial<StoredShareLinkRecord>): StoredShareLinkRecord {
+  return {
+    id: String(rec.id ?? ''),
+    title: String(rec.title ?? 'Visualização compartilhada'),
+    funnelIds: Array.isArray(rec.funnelIds) ? rec.funnelIds : [],
+    includeSubfunnels: rec.includeSubfunnels ?? true,
+    showMetrics: rec.showMetrics ?? true,
+    showFinancials: rec.showFinancials ?? false,
+    showDossier: rec.showDossier ?? true,
+    allowExport: rec.allowExport ?? true,
+    allowComments: rec.allowComments ?? true,
+    passwordHash: rec.passwordHash,
+    active: rec.active ?? true,
+    tokenHash: String(rec.tokenHash ?? ''),
+    tokenPreview: String(rec.tokenPreview ?? ''),
+    createdAt: rec.createdAt ?? new Date().toISOString(),
+    expiresAt: rec.expiresAt ?? null,
+    lastViewedAt: rec.lastViewedAt ?? null,
+    viewCount: Number(rec.viewCount ?? 0),
+    createdBy: rec.createdBy,
+    brandName: sanitizeBrandName(rec.brandName),
+    brandColor: sanitizeBrandColor(rec.brandColor),
+    brandLogoUrl: sanitizeLogoUrl(rec.brandLogoUrl),
+    reviews: Array.isArray(rec.reviews) ? rec.reviews : [],
+  };
+}
+
+function sanitizeBrandName(raw?: string | null): string | undefined {
+  if (!raw || typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim().slice(0, 60);
+  return trimmed || undefined;
+}
+
+function sanitizeBrandColor(raw?: string | null): string | undefined {
+  if (!raw || typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  return /^#[0-9a-fA-F]{6}$/.test(trimmed) ? trimmed : undefined;
+}
+
+function sanitizeLogoUrl(raw?: string | null): string | undefined {
+  if (!raw || typeof raw !== 'string') return undefined;
+  const trimmed = raw.trim();
+  if (!trimmed) return undefined;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol === 'http:' || parsed.protocol === 'https:') {
+      return parsed.toString();
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
 }
 
 function readStore(): ShareLinksFile {
@@ -55,13 +175,14 @@ function readStore(): ShareLinksFile {
     if (fs.existsSync(SHARE_LINKS_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(SHARE_LINKS_FILE, 'utf8')) as Partial<ShareLinksFile>;
       return {
-        items: Array.isArray(parsed.items) ? parsed.items : [],
+        items: Array.isArray(parsed.items) ? parsed.items.map(normalizeRecord) : [],
+        auditLog: Array.isArray(parsed.auditLog) ? parsed.auditLog : [],
       };
     }
   } catch {
     // ignore corrupt file
   }
-  return { items: [] };
+  return { items: [], auditLog: [] };
 }
 
 function writeStore(data: ShareLinksFile): void {
@@ -96,8 +217,14 @@ function normalizeFunnelIds(ids: string[]): string[] {
 }
 
 function toMeta(rec: StoredShareLinkRecord): ShareLinkMeta {
-  const { tokenHash: _ignored, ...meta } = rec;
-  return meta;
+  const { tokenHash: _ignoredHash, passwordHash, reviews, ...rest } = rec;
+  const reviewList = Array.isArray(reviews) ? reviews : [];
+  return {
+    ...rest,
+    hasPassword: Boolean(passwordHash),
+    reviewCount: reviewList.length,
+    unresolvedReviewCount: reviewList.filter((r) => !r.resolved && r.kind !== 'approved').length,
+  };
 }
 
 export function isShareLinkExpired(meta: Pick<ShareLinkMeta, 'expiresAt'>): boolean {
@@ -117,6 +244,11 @@ export function getShareLinkById(id: string): ShareLinkMeta | null {
   return found ? toMeta(found) : null;
 }
 
+export function listShareReviews(shareId: string): ShareReviewEntry[] {
+  const found = readStore().items.find((item) => item.id === shareId);
+  return found ? [...found.reviews].sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)) : [];
+}
+
 export function createShareLink(
   input: ShareLinkCreateInput,
   createdBy?: string,
@@ -124,6 +256,10 @@ export function createShareLink(
   const funnelIds = normalizeFunnelIds(input.funnelIds);
   if (funnelIds.length === 0) {
     throw new Error('Selecione ao menos um funil para compartilhar.');
+  }
+  const cleanPass = input.password?.trim() ?? '';
+  if (cleanPass && cleanPass.length < 4) {
+    throw new Error('A senha do link precisa ter pelo menos 4 caracteres.');
   }
   const rawToken = generateRawToken();
   const record: StoredShareLinkRecord = {
@@ -135,6 +271,8 @@ export function createShareLink(
     showFinancials: input.showFinancials ?? false,
     showDossier: input.showDossier ?? true,
     allowExport: input.allowExport ?? true,
+    allowComments: input.allowComments ?? true,
+    ...(cleanPass ? { passwordHash: hashPassword(cleanPass) } : {}),
     active: true,
     tokenHash: hashToken(rawToken),
     tokenPreview: makeTokenPreview(rawToken),
@@ -142,6 +280,10 @@ export function createShareLink(
     expiresAt: computeExpiryIso(input.expiresInDays),
     lastViewedAt: null,
     viewCount: 0,
+    reviews: [],
+    ...(sanitizeBrandName(input.brandName) ? { brandName: sanitizeBrandName(input.brandName) } : {}),
+    ...(sanitizeBrandColor(input.brandColor) ? { brandColor: sanitizeBrandColor(input.brandColor) } : {}),
+    ...(sanitizeLogoUrl(input.brandLogoUrl) ? { brandLogoUrl: sanitizeLogoUrl(input.brandLogoUrl) } : {}),
     ...(createdBy ? { createdBy } : {}),
   };
   const store = readStore();
@@ -160,6 +302,17 @@ export function updateShareLink(id: string, patch: ShareLinkUpdateInput): ShareL
   if (nextFunnelIds.length === 0) {
     throw new Error('O link precisa conter ao menos um funil.');
   }
+
+  let nextPasswordHash = current.passwordHash;
+  if (patch.password === null || patch.password === '') {
+    nextPasswordHash = undefined;
+  } else if (typeof patch.password === 'string' && patch.password.trim().length > 0) {
+    if (patch.password.trim().length < 4) {
+      throw new Error('A senha do link precisa ter pelo menos 4 caracteres.');
+    }
+    nextPasswordHash = hashPassword(patch.password.trim());
+  }
+
   store.items[idx] = {
     ...current,
     ...(patch.title !== undefined ? { title: patch.title.trim() || current.title } : {}),
@@ -169,8 +322,13 @@ export function updateShareLink(id: string, patch: ShareLinkUpdateInput): ShareL
     ...(patch.showFinancials !== undefined ? { showFinancials: patch.showFinancials } : {}),
     ...(patch.showDossier !== undefined ? { showDossier: patch.showDossier } : {}),
     ...(patch.allowExport !== undefined ? { allowExport: patch.allowExport } : {}),
+    ...(patch.allowComments !== undefined ? { allowComments: patch.allowComments } : {}),
     ...(patch.active !== undefined ? { active: patch.active } : {}),
     ...(patch.expiresInDays !== undefined ? { expiresAt: computeExpiryIso(patch.expiresInDays) } : {}),
+    ...(patch.brandName !== undefined ? { brandName: sanitizeBrandName(patch.brandName) } : {}),
+    ...(patch.brandColor !== undefined ? { brandColor: sanitizeBrandColor(patch.brandColor) } : {}),
+    ...(patch.brandLogoUrl !== undefined ? { brandLogoUrl: sanitizeLogoUrl(patch.brandLogoUrl) } : {}),
+    passwordHash: nextPasswordHash,
   };
   writeStore(store);
   return toMeta(store.items[idx]);
@@ -201,8 +359,90 @@ export function deleteShareLink(id: string): boolean {
   return true;
 }
 
+export function addShareReview(
+  shareId: string,
+  input: {
+    funnelId: string;
+    nodeId: string;
+    nodeLabel?: string;
+    kind: ShareReviewKind;
+    authorName: string;
+    message: string;
+  },
+): ShareReviewEntry | null {
+  const store = readStore();
+  const idx = store.items.findIndex((item) => item.id === shareId);
+  if (idx < 0) return null;
+  const entry: ShareReviewEntry = {
+    id: `rev-${crypto.randomBytes(5).toString('hex')}`,
+    shareId,
+    funnelId: input.funnelId,
+    nodeId: input.nodeId,
+    ...(input.nodeLabel ? { nodeLabel: input.nodeLabel.slice(0, 120) } : {}),
+    kind: input.kind,
+    authorName: input.authorName.trim().slice(0, 80) || 'Visitante',
+    message: input.message.trim().slice(0, 1000),
+    resolved: input.kind === 'approved',
+    createdAt: new Date().toISOString(),
+  };
+  store.items[idx].reviews.unshift(entry);
+  if (store.items[idx].reviews.length > 300) {
+    store.items[idx].reviews = store.items[idx].reviews.slice(0, 300);
+  }
+  writeStore(store);
+  return entry;
+}
+
+export function setShareReviewResolved(
+  shareId: string,
+  reviewId: string,
+  resolved: boolean,
+): ShareReviewEntry | null {
+  const store = readStore();
+  const rec = store.items.find((item) => item.id === shareId);
+  if (!rec) return null;
+  const rev = rec.reviews.find((r) => r.id === reviewId);
+  if (!rev) return null;
+  rev.resolved = resolved;
+  writeStore(store);
+  return rev;
+}
+
+export function appendShareAuditEvent(input: {
+  shareId: string;
+  shareTitle: string;
+  tokenPreview: string;
+  kind: ShareAuditEventKind;
+  detail?: string;
+  sourceLabel?: string;
+}): ShareAuditEvent {
+  const store = readStore();
+  const entry: ShareAuditEvent = {
+    id: `aud-${crypto.randomBytes(5).toString('hex')}`,
+    shareId: input.shareId,
+    shareTitle: input.shareTitle.slice(0, 120),
+    tokenPreview: input.tokenPreview.slice(0, 24),
+    kind: input.kind,
+    ...(input.detail ? { detail: input.detail.slice(0, 200) } : {}),
+    ...(input.sourceLabel ? { sourceLabel: input.sourceLabel.slice(0, 120) } : {}),
+    ts: new Date().toISOString(),
+  };
+  const log = Array.isArray(store.auditLog) ? store.auditLog : [];
+  log.unshift(entry);
+  store.auditLog = log.slice(0, 250);
+  writeStore(store);
+  return entry;
+}
+
+export function listShareAuditEvents(shareIds?: Set<string>): ShareAuditEvent[] {
+  const store = readStore();
+  const log = Array.isArray(store.auditLog) ? store.auditLog : [];
+  if (!shareIds) return log;
+  return log.filter((entry) => shareIds.has(entry.shareId));
+}
+
 export type ResolveTokenResult =
-  | { status: 'ok'; link: ShareLinkMeta }
+  | { status: 'ok'; link: ShareLinkMeta; isNewView: boolean; passwordHash?: string; reviews: ShareReviewEntry[] }
   | { status: 'not_found' }
   | { status: 'revoked' }
   | { status: 'expired' };
@@ -232,6 +472,7 @@ export function resolveShareLinkByToken(
   if (!record.active) return { status: 'revoked' };
   if (isShareLinkExpired(record)) return { status: 'expired' };
 
+  let isNewView = false;
   if (opts?.recordView) {
     const now = Date.now();
     const lastWrite = lastViewWriteById.get(record.id) ?? 0;
@@ -240,10 +481,17 @@ export function resolveShareLinkByToken(
       record.lastViewedAt = new Date(now).toISOString();
       writeStore(store);
       lastViewWriteById.set(record.id, now);
+      isNewView = true;
     }
   }
 
-  return { status: 'ok', link: toMeta(record) };
+  return {
+    status: 'ok',
+    link: toMeta(record),
+    isNewView,
+    passwordHash: record.passwordHash,
+    reviews: record.reviews,
+  };
 }
 
 function redactSecretKeys(value: unknown, depth = 0): unknown {
@@ -273,7 +521,6 @@ function sanitizeSafeUrl(raw: string | undefined): string | undefined {
       return parsed.toString();
     }
   } catch {
-    // Allow plain host/path labels without executable schemes
     if (/^(javascript|data|vbscript|file):/i.test(trimmed)) return undefined;
   }
   return trimmed;
@@ -401,8 +648,9 @@ export function buildPublicShareSnapshot(params: {
   brandNameById: Map<string, string>;
   products: ProductRecord[];
   listAssets: (funnelId: string) => FunnelAssetRecord[];
+  reviews?: ShareReviewEntry[];
 }): PublicShareSnapshot {
-  const { link, allFunnels, brandNameById, products, listAssets } = params;
+  const { link, allFunnels, brandNameById, products, listAssets, reviews = [] } = params;
   const authorized = resolveAuthorizedFunnels(link, allFunnels);
   const allowedIds = new Set(authorized.map((f) => f.id));
 
@@ -497,6 +745,12 @@ export function buildPublicShareSnapshot(params: {
   const rootFunnelId =
     link.funnelIds.find((id) => allowedIds.has(id)) ?? sanitizedFunnels[0]?.id ?? '';
 
+  const safeReviews = link.allowComments
+    ? reviews
+        .filter((r) => allowedIds.has(r.funnelId))
+        .map(({ shareId: _s, ...rest }) => rest)
+    : [];
+
   return {
     share: {
       title: link.title,
@@ -504,14 +758,19 @@ export function buildPublicShareSnapshot(params: {
       showFinancials: link.showFinancials,
       showDossier: link.showDossier,
       allowExport: link.allowExport,
+      allowComments: link.allowComments,
       includeSubfunnels: link.includeSubfunnels,
       expiresAt: link.expiresAt ?? null,
       createdAt: link.createdAt,
       rootFunnelId,
+      ...(link.brandName ? { brandName: link.brandName } : {}),
+      ...(link.brandColor ? { brandColor: link.brandColor } : {}),
+      ...(link.brandLogoUrl ? { brandLogoUrl: link.brandLogoUrl } : {}),
     },
     funnels: sanitizedFunnels,
     brandNamesByFunnelId,
     products: safeProducts,
     assetsByFunnelId,
+    reviews: safeReviews,
   };
 }

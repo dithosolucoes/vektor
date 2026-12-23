@@ -1,5 +1,6 @@
 import { createRoot } from 'react-dom/client';
 import App from './App.tsx';
+import { ErrorBoundary } from './components/ErrorBoundary.tsx';
 import { PublicShareViewer } from './components/PublicShareViewer.tsx';
 import './index.css';
 
@@ -20,5 +21,13 @@ function extractPublicShareToken(): string | null {
 const shareToken = extractPublicShareToken();
 
 createRoot(document.getElementById('root')!).render(
-  shareToken ? <PublicShareViewer token={shareToken} /> : <App />,
+  shareToken ? (
+    <ErrorBoundary scopeLabel="a visualização compartilhada">
+      <PublicShareViewer token={shareToken} />
+    </ErrorBoundary>
+  ) : (
+    <ErrorBoundary scopeLabel="o VektorFunnel">
+      <App />
+    </ErrorBoundary>
+  ),
 );

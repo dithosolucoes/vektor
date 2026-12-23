@@ -5,6 +5,8 @@ import {
   ExternalLink,
   Link2,
   Loader2,
+  Lock,
+  MessageSquare,
   RefreshCw,
   Search,
   Shield,
@@ -16,11 +18,14 @@ import {
   createShareLinkApi,
   deleteShareLinkApi,
   listShareLinksApi,
+  listShareReviewsApi,
+  resolveShareReviewApi,
   rotateShareLinkApi,
   updateShareLinkApi,
 } from '../lib/shareLinksApi.ts';
-import type { ShareLinkMeta } from '../shared/shareTypes.ts';
+import type { ShareLinkMeta, ShareReviewEntry } from '../shared/shareTypes.ts';
 import type { Funnel } from '../shared/types.ts';
+import { ShareAuditPanel } from './ShareAuditPanel.tsx';
 
 interface ShareLinkManagerModalProps {
   funnels: Funnel[];
@@ -55,12 +60,20 @@ export function ShareLinkManagerModal({
   const [showFinancials, setShowFinancials] = useState(false);
   const [showDossier, setShowDossier] = useState(true);
   const [allowExport, setAllowExport] = useState(true);
+  const [allowComments, setAllowComments] = useState(true);
+  const [password, setPassword] = useState('');
   const [expiryValue, setExpiryValue] = useState('30');
+  const [brandName, setBrandName] = useState('');
+  const [brandLogoUrl, setBrandLogoUrl] = useState('');
+  const [brandColor, setBrandColor] = useState('#0F172A');
 
   const [creating, setCreating] = useState(false);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [freshUrl, setFreshUrl] = useState<{ title: string; url: string } | null>(null);
   const [copiedFresh, setCopiedFresh] = useState(false);
+  const [expandedReviewsId, setExpandedReviewsId] = useState<string | null>(null);
+  const [reviewsByLink, setReviewsByLink] = useState<Record<string, ShareReviewEntry[]>>({});
+  const [loadingReviewsId, setLoadingReviewsId] = useState<string | null>(null);
 
   const funnelNameById = useMemo(() => new Map(funnels.map((f) => [f.id, f.name])), [funnels]);
 
@@ -116,10 +129,16 @@ export function ShareLinkManagerModal({
         showFinancials,
         showDossier,
         allowExport,
+        allowComments,
+        ...(password.trim() ? { password: password.trim() } : {}),
+        ...(brandName.trim() ? { brandName: brandName.trim() } : {}),
+        ...(brandLogoUrl.trim() ? { brandLogoUrl: brandLogoUrl.trim() } : {}),
+        ...(brandColor && /^#[0-9a-fA-F]{6}$/.test(brandColor) ? { brandColor } : {}),
         expiresInDays: expiry,
       });
       const absUrl = buildAbsoluteShareUrl(res.sharePath);
       setFreshUrl({ title: res.link.title, url: absUrl });
+      setPassword('');
       setCopiedFresh(false);
       setLinks((prev) => [res.link, ...prev]);
       try {
@@ -180,6 +199,48 @@ export function ShareLinkManagerModal({
       setError(err instanceof Error ? err.message : 'Erro ao excluir link.');
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const handleToggleReviews = async (linkId: string) => {
+    if (expandedReviewsId === linkId) {
+      setExpandedReviewsId(null);
+      return;
+    }
+    setExpandedReviewsId(linkId);
+    setLoadingReviewsId(linkId);
+    try {
+      const list = await listShareReviewsApi(linkId);
+      setReviewsByLink((prev) => ({ ...prev, [linkId]: list }));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao carregar feedbacks.');
+    } finally {
+      setLoadingReviewsId(null);
+    }
+  };
+
+  const handleToggleReviewResolved = async (linkId: string, review: ShareReviewEntry) => {
+    try {
+      const updated = await resolveShareReviewApi(linkId, review.id, !review.resolved);
+      setReviewsByLink((prev) => ({
+        ...prev,
+        [linkId]: (prev[linkId] ?? []).map((r) => (r.id === updated.id ? updated : r)),
+      }));
+      setLinks((prev) =>
+        prev.map((l) => {
+          if (l.id !== linkId) return l;
+          const delta = updated.resolved ? -1 : 1;
+          return {
+            ...l,
+            unresolvedReviewCount:
+              updated.kind === 'approved'
+                ? l.unresolvedReviewCount
+                : Math.max(0, l.unresolvedReviewCount + delta),
+          };
+        }),
+      );
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Erro ao atualizar feedback.');
     }
   };
 
@@ -398,7 +459,29 @@ export function ShareLinkManagerModal({
                       onChange={(e) => setAllowExport(e.target.checked)}
                     />
                   </label>
+                  <label className="flex items-center justify-between gap-3 cursor-pointer">
+                    <span className="text-slate-700">Permitir comentários e aprovação</span>
+                    <input
+                      type="checkbox"
+                      checked={allowComments}
+                      onChange={(e) => setAllowComments(e.target.checked)}
+                    />
+                  </label>
                 </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-medium text-slate-700 mb-1.5" htmlFor="share-password">
+                  Senha opcional
+                </label>
+                <input
+                  id="share-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="Deixe em branco para link aberto"
+                  className="w-full h-9 px-3 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                />
               </div>
 
               <div>
@@ -417,6 +500,35 @@ export function ShareLinkManagerModal({
                     </option>
                   ))}
                 </select>
+              </div>
+
+              <div className="pt-2 border-t border-slate-100 space-y-2.5">
+                <div className="text-xs font-medium text-slate-700">Marca própria (White-label opcional)</div>
+                <input
+                  type="text"
+                  value={brandName}
+                  onChange={(e) => setBrandName(e.target.value)}
+                  maxLength={60}
+                  placeholder="Nome da agência / cliente"
+                  className="w-full h-8 px-3 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                />
+                <div className="flex items-center gap-2">
+                  <input
+                    type="url"
+                    value={brandLogoUrl}
+                    onChange={(e) => setBrandLogoUrl(e.target.value)}
+                    placeholder="URL da logo (https://...)"
+                    className="flex-1 h-8 px-3 text-xs bg-white border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                  />
+                  <input
+                    type="color"
+                    value={brandColor}
+                    onChange={(e) => setBrandColor(e.target.value)}
+                    title="Cor principal do cabeçalho"
+                    aria-label="Cor principal da marca"
+                    className="w-9 h-8 p-0.5 border border-slate-200 rounded-lg bg-white cursor-pointer shrink-0"
+                  />
+                </div>
               </div>
 
               <button
@@ -465,58 +577,132 @@ export function ShareLinkManagerModal({
                     .join(', ');
                   const isBusy = busyId === link.id;
                   return (
-                    <div key={link.id} className="p-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                      <div className="min-w-0 space-y-1">
-                        <div className="flex items-center gap-2 text-xs min-w-0">
-                          <span className="font-semibold text-slate-900 truncate">{link.title}</span>
-                          <span aria-hidden="true" className="text-slate-300">·</span>
-                          <span className={`font-medium shrink-0 ${statusClass}`}>{statusLabel}</span>
+                    <div key={link.id} className="p-3.5 space-y-2.5">
+                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 text-xs min-w-0">
+                            <span className="font-semibold text-slate-900 truncate">{link.title}</span>
+                            {link.hasPassword && <Lock className="w-3 h-3 text-slate-400 shrink-0" />}
+                            <span aria-hidden="true" className="text-slate-300">·</span>
+                            <span className={`font-medium shrink-0 ${statusClass}`}>{statusLabel}</span>
+                          </div>
+                          <div className="text-[11px] text-slate-500 truncate">
+                            {funnelNames}
+                            {link.includeSubfunnels ? ' (+ subfunis)' : ''}
+                          </div>
+                          <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+                            {link.tokenPreview} · {link.viewCount} acesso{link.viewCount === 1 ? '' : 's'}
+                            {link.reviewCount > 0
+                              ? ` · ${link.reviewCount} retorno${link.reviewCount === 1 ? '' : 's'}`
+                              : ''}
+                            {link.expiresAt
+                              ? ` · expira ${new Date(link.expiresAt).toLocaleDateString('pt-BR')}`
+                              : ' · sem expiração'}
+                          </div>
                         </div>
-                        <div className="text-[11px] text-slate-500 truncate">
-                          {funnelNames}
-                          {link.includeSubfunnels ? ' (+ subfunis)' : ''}
-                        </div>
-                        <div className="text-[11px] text-slate-400 font-mono tabular-nums">
-                          {link.tokenPreview} · {link.viewCount} acesso{link.viewCount === 1 ? '' : 's'}
-                          {link.expiresAt
-                            ? ` · expira ${new Date(link.expiresAt).toLocaleDateString('pt-BR')}`
-                            : ' · sem expiração'}
+                        <div className="flex items-center gap-1.5 shrink-0 flex-wrap">
+                          {link.reviewCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => void handleToggleReviews(link.id)}
+                              className="px-2.5 py-1.5 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center gap-1 cursor-pointer whitespace-nowrap"
+                            >
+                              <MessageSquare className="w-3 h-3" />
+                              Feedbacks ({link.reviewCount})
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleToggleActive(link)}
+                            className="px-2.5 py-1.5 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                          >
+                            {link.active ? 'Desativar' : 'Reativar'}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleRotate(link)}
+                            title="Gerar um novo link e invalidar o anterior"
+                            className="px-2.5 py-1.5 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                          >
+                            <RefreshCw className="w-3 h-3" />
+                            Renovar
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isBusy}
+                            onClick={() => void handleDelete(link.id)}
+                            title="Excluir permanentemente"
+                            className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer disabled:opacity-50"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
                         </div>
                       </div>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleToggleActive(link)}
-                          className="px-2.5 py-1.5 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                        >
-                          {link.active ? 'Desativar' : 'Reativar'}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleRotate(link)}
-                          title="Gerar um novo link e invalidar o anterior"
-                          className="px-2.5 py-1.5 text-[11px] font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
-                        >
-                          <RefreshCw className="w-3 h-3" />
-                          Renovar
-                        </button>
-                        <button
-                          type="button"
-                          disabled={isBusy}
-                          onClick={() => void handleDelete(link.id)}
-                          title="Excluir permanentemente"
-                          className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg cursor-pointer disabled:opacity-50"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
+
+                      {expandedReviewsId === link.id && (
+                        <div className="pt-2 border-t border-slate-100 space-y-2">
+                          {loadingReviewsId === link.id ? (
+                            <div className="text-[11px] text-slate-400 flex items-center gap-1.5">
+                              <Loader2 className="w-3 h-3 animate-spin" />
+                              Carregando feedbacks...
+                            </div>
+                          ) : (reviewsByLink[link.id] ?? []).length === 0 ? (
+                            <div className="text-[11px] text-slate-400">Nenhum feedback registrado.</div>
+                          ) : (
+                            (reviewsByLink[link.id] ?? []).map((rev) => (
+                              <div
+                                key={rev.id}
+                                className="flex items-start justify-between gap-3 text-xs py-1.5 border-b border-slate-100 last:border-b-0"
+                              >
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                                    <span className="font-semibold text-slate-800">{rev.authorName}</span>
+                                    <span aria-hidden="true">·</span>
+                                    <span>
+                                      {rev.kind === 'approved'
+                                        ? 'Aprovou'
+                                        : rev.kind === 'changes_requested'
+                                          ? 'Pediu ajuste'
+                                          : 'Comentou'}
+                                    </span>
+                                    {rev.nodeLabel && (
+                                      <>
+                                        <span aria-hidden="true">·</span>
+                                        <span className="truncate">{rev.nodeLabel}</span>
+                                      </>
+                                    )}
+                                  </div>
+                                  {rev.message && (
+                                    <p className="text-xs text-slate-700 mt-0.5 leading-relaxed">{rev.message}</p>
+                                  )}
+                                </div>
+                                {rev.kind !== 'approved' && (
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleToggleReviewResolved(link.id, rev)}
+                                    className={`px-2 py-1 rounded text-[11px] font-medium border cursor-pointer shrink-0 ${
+                                      rev.resolved
+                                        ? 'text-emerald-700 border-emerald-200 bg-emerald-50'
+                                        : 'text-slate-600 border-slate-200 bg-white hover:bg-slate-50'
+                                    }`}
+                                  >
+                                    {rev.resolved ? 'Resolvido' : 'Resolver'}
+                                  </button>
+                                )}
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
               </div>
             )}
+
+            <ShareAuditPanel />
           </div>
         </div>
       </div>

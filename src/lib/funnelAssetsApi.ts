@@ -45,6 +45,72 @@ export async function fetchFunnelAssets(
   return Array.isArray(data.assets) ? data.assets : [];
 }
 
+export interface FunnelAssetIntegrityReport {
+  funnelId: string;
+  total: number;
+  okCount: number;
+  missingCount: number;
+  missing: Array<{
+    id: string;
+    label: string;
+    originalName: string;
+    nodeId?: string;
+    kind: FunnelAssetRecord['kind'];
+    ext: string;
+  }>;
+}
+
+export async function auditFunnelAssetsIntegrityApi(
+  funnelId: string,
+): Promise<FunnelAssetIntegrityReport> {
+  const res = await fetch(`/api/funnels/${encodeURIComponent(funnelId)}/assets/integrity`, {
+    headers: clientHeaders(),
+  });
+  if (!res.ok) {
+    throw new Error(await parseApiError(res, 'Erro ao verificar integridade das mídias'));
+  }
+  return (await res.json()) as FunnelAssetIntegrityReport;
+}
+
+export async function purgeMissingFunnelAssetsApi(
+  funnelId: string,
+): Promise<{ removedCount: number; remainingCount: number }> {
+  const res = await fetch(`/api/funnels/${encodeURIComponent(funnelId)}/assets/purge-missing`, {
+    method: 'POST',
+    headers: clientHeaders(),
+  });
+  if (!res.ok) {
+    throw new Error(await parseApiError(res, 'Erro ao limpar registros ausentes'));
+  }
+  return (await res.json()) as { removedCount: number; remainingCount: number };
+}
+
+export async function replaceFunnelAssetApi(params: {
+  funnelId: string;
+  assetId: string;
+  file: File;
+}): Promise<FunnelAssetRecord> {
+  const filename = params.file.name || 'arquivo';
+  const mimeType = params.file.type || 'application/octet-stream';
+  const res = await fetch(
+    `/api/funnels/${encodeURIComponent(params.funnelId)}/assets/${encodeURIComponent(params.assetId)}/replace?filename=${encodeURIComponent(filename)}`,
+    {
+      method: 'POST',
+      headers: clientHeaders({
+        'Content-Type': 'application/octet-stream',
+        'X-Asset-Filename': encodeURIComponent(filename),
+        'X-Asset-Mime': mimeType,
+      }),
+      body: params.file,
+    },
+  );
+  if (!res.ok) {
+    throw new Error(await parseApiError(res, 'Erro ao reenviar arquivo'));
+  }
+  const data = (await res.json()) as { asset: FunnelAssetRecord };
+  return data.asset;
+}
+
 const CHUNK_THRESHOLD_BYTES = 12 * 1024 * 1024; // 12 MB
 const CHUNK_SIZE_BYTES = 8 * 1024 * 1024; // 8 MB per chunk (well below Cloud Run 32 MiB HTTP/1.1 limit)
 

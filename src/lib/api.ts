@@ -41,7 +41,17 @@ function getWorkspaceHeaders(): HeadersInit {
 async function handleResponse<T>(res: Response): Promise<T> {
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || `Erro HTTP ${res.status}`);
+    const err = new Error(data.error || `Erro HTTP ${res.status}`) as Error & {
+      status?: number;
+      code?: string;
+      currentFunnel?: Funnel;
+      serverUpdatedAt?: string;
+    };
+    err.status = res.status;
+    err.code = typeof data.code === 'string' ? data.code : undefined;
+    err.currentFunnel = data.currentFunnel;
+    err.serverUpdatedAt = typeof data.serverUpdatedAt === 'string' ? data.serverUpdatedAt : undefined;
+    throw err;
   }
   return data as T;
 }
@@ -78,11 +88,26 @@ export async function createFunnelApi(payload: {
   return handleResponse(res);
 }
 
-export async function updateFunnelApi(id: string, patch: Partial<Funnel>): Promise<{ funnel: Funnel }> {
+export async function updateFunnelApi(
+  id: string,
+  patch: Partial<Funnel> & { expectedUpdatedAt?: string },
+): Promise<{ funnel: Funnel }> {
   const res = await fetch(`/api/v1/funnels/${encodeURIComponent(id)}`, {
     method: 'PUT',
     headers: getWorkspaceHeaders(),
     body: JSON.stringify(patch),
+  });
+  return handleResponse(res);
+}
+
+export async function sendFunnelPresenceApi(
+  funnelId: string,
+  payload: { clientId: string; userName?: string; active?: boolean },
+): Promise<{ editors: Array<{ clientId: string; userName: string; updatedAt: number }> }> {
+  const res = await fetch(`/api/v1/funnels/${encodeURIComponent(funnelId)}/presence`, {
+    method: 'POST',
+    headers: getWorkspaceHeaders(),
+    body: JSON.stringify(payload),
   });
   return handleResponse(res);
 }

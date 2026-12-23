@@ -164,6 +164,10 @@ import { requestTimingMiddleware } from './src/server/logger.ts';
 import { registerProductionRoutes } from './src/server/productionRoutes.ts';
 import { registerEnterpriseRoutes } from './src/server/enterpriseRoutes.ts';
 import { registerShareRoutes } from './src/server/shareRoutes.ts';
+import { registerAssetsIntegrityRoutes } from './src/server/assetsIntegrityRoutes.ts';
+import { registerPresenceRoutes } from './src/server/presenceRoutes.ts';
+import { registerExecutionRoutes } from './src/server/executionRoutes.ts';
+import { attachSseClient, broadcastRealtimeEvent } from './src/server/realtimeHub.ts';
 import { listAuditLogs as listEnterpriseAuditLogs } from './src/server/enterpriseLedger.ts';
 import {
   canUserMutateFunnels,
@@ -840,6 +844,18 @@ async function startServer() {
         res.status(403).json({ error: 'Sem permissão para editar este funil.' });
         return;
       }
+      // Optimistic concurrency guard: prevent silent overwrite across tabs/users
+      const expectedUpdatedAt =
+        typeof req.body?.expectedUpdatedAt === 'string' ? req.body.expectedUpdatedAt.trim() : '';
+      if (expectedUpdatedAt && existing.updatedAt && expectedUpdatedAt !== existing.updatedAt) {
+        res.status(409).json({
+          error: 'Este funil foi alterado em outra aba ou por outro usuário.',
+          code: 'FUNNEL_CONFLICT',
+          serverUpdatedAt: existing.updatedAt,
+          currentFunnel: existing,
+        });
+        return;
+      }
       const next = {
         ...existing,
         name: typeof req.body.name === 'string' ? req.body.name : existing.name,
@@ -870,6 +886,11 @@ async function startServer() {
           typeof req.body.activeVersionId === 'string' ? req.body.activeVersionId : existing.activeVersionId,
       };
       const saved = await saveFunnel(next);
+      broadcastRealtimeEvent({
+        type: 'funnel:updated',
+        funnelId: saved.id,
+        title: `Funil atualizado: ${saved.name}`,
+      });
       res.json({ funnel: saved, kpis: computeFunnelKPIs(saved) });
     } catch (err) {
       console.error('Failed to update funnel:', err);
@@ -1629,6 +1650,12 @@ async function startServer() {
         String(req.params.funnelId),
         payload,
       );
+      broadcastRealtimeEvent({
+        type: 'webhook:event',
+        funnelId: String(req.params.funnelId),
+        title: `Novo evento via webhook`,
+        message: `${result.funnel?.name ?? 'Funil'} recebeu atualização externa.`,
+      });
       res.status(201).json(result);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'Erro ao processar webhook.';
@@ -1648,6 +1675,12 @@ async function startServer() {
         res.status(404).json({ error: 'Funil não encontrado.' });
         return;
       }
+      broadcastRealtimeEvent({
+        type: 'funnel:published',
+        funnelId: saved.id,
+        title: `Funil publicado: ${saved.name}`,
+        message: note || `Nova versão publicada por ${actor}.`,
+      });
       res.json({ funnel: saved, kpis: computeFunnelKPIs(saved) });
     } catch (err: unknown) {
       res.status(400).json({ error: err instanceof Error ? err.message : 'Erro ao publicar funil.' });
@@ -3345,10 +3378,18 @@ async function startServer() {
     }
   });
 
+  // Real-time Server-Sent Events stream for workspace updates & share alerts
+  app.get('/api/v1/events/stream', requireReadOnlyMediaAccess(), (req, res) => {
+    attachSseClient(req, res);
+  });
+
   // Modular Production Routes (Auth/RBAC, Health/Logs, GitHub/Vercel, Page QA, Maestro, Backups)
   registerProductionRoutes(app, requireScope);
   registerEnterpriseRoutes(app, requireScope);
   registerShareRoutes(app, requireScope);
+  registerAssetsIntegrityRoutes(app, requireScope);
+  registerPresenceRoutes(app, requireScope);
+  registerExecutionRoutes(app, requireScope);
 
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: 'Rota de API não encontrada.' });

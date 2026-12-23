@@ -39,6 +39,7 @@ import {
   setMaestroEnabled,
 } from './maestroEngine.ts';
 import { getObjectStorageStatus } from './objectStorage.ts';
+import { getAlertWebhookStatus } from './alertDispatcher.ts';
 import { runPageQaCheck } from './pageQa.ts';
 import { getStorageMode } from './store.ts';
 
@@ -244,6 +245,7 @@ export function registerProductionRoutes(app: Express, requireScope: RequireScop
       logsStats: logger.getStats(),
       recentLogs: logger.getRecent(40),
       stripeWebhookConfigured: Boolean(process.env.STRIPE_WEBHOOK_SECRET?.trim()),
+      alertWebhook: getAlertWebhookStatus(),
     });
   });
 

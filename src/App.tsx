@@ -6,6 +6,7 @@ import { BrainItemDrawer } from './components/BrainItemDrawer';
 import { BrainWorkspacePage } from './components/BrainWorkspacePage';
 import { CompaniesPage } from './components/CompaniesPage';
 import { ControlTowerPage } from './components/ControlTowerPage';
+import { ErrorBoundary } from './components/ErrorBoundary';
 import { FunnelCanvas } from './components/FunnelCanvas';
 import { FunnelDashboardView } from './components/FunnelDashboardView';
 import { FunnelLibraryModal } from './components/FunnelLibraryModal';
@@ -32,6 +33,7 @@ import {
   upsertBrainGoalApi,
 } from './lib/brainApi';
 import { fetchFunnelAssets } from './lib/funnelAssetsApi';
+import { subscribeToRealtimeStream } from './lib/realtimeClient';
 import {
   fetchAuthStatusApi,
   fetchMaestroStateApi,
@@ -70,6 +72,7 @@ import {
   optOutLeadApi,
   publishFunnelDraftApi,
   recordFunnelVersionApi,
+  sendFunnelPresenceApi,
   sendLeadMessageApi,
   syncFunnelRecordsApi,
   syncNodeRollupApi,
@@ -153,6 +156,16 @@ export default function App() {
   const [authStatus, setAuthStatus] = useState<AuthStatusResponse | null>(null);
   const [authLoaded, setAuthLoaded] = useState(false);
   const [forceLoginView, setForceLoginView] = useState(false);
+  const [conflictState, setConflictState] = useState<{
+    pendingFunnel: Funnel;
+    serverFunnel: Funnel;
+  } | null>(null);
+  const [presenceClientId] = useState(
+    () => `tab-${Math.random().toString(36).slice(2, 10)}`,
+  );
+  const [editorsByFunnel, setEditorsByFunnel] = useState<
+    Record<string, Array<{ clientId: string; userName: string; updatedAt: number }>>
+  >({});
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -286,6 +299,58 @@ export default function App() {
     }
   }, [isRestrictedRole, hiddenNavSections, section, activeFunnelId, funnels.length]);
 
+  // Live SSE updates (share opens/reviews, publishes, webhooks, critical alerts)
+  useEffect(() => {
+    if (!authLoaded || isLoginGateActive) return;
+    return subscribeToRealtimeStream((event) => {
+      if (event.type === 'share:opened') {
+        showToast(event.title || 'Link isolado aberto agora');
+      } else if (event.type === 'share:review') {
+        showToast(event.title || 'Novo feedback recebido no link isolado');
+      } else if (event.type === 'alert:critical') {
+        showToast(event.title || event.message || 'Alerta operacional crítico');
+      } else if (event.type === 'funnel:published' || event.type === 'webhook:event') {
+        void loadFunnels();
+      } else if (event.type === 'presence:update' && event.funnelId && Array.isArray(event.editors)) {
+        setEditorsByFunnel((prev) => ({
+          ...prev,
+          [event.funnelId!]: event.editors!,
+        }));
+      }
+    });
+  }, [authLoaded, isLoginGateActive, showToast, loadFunnels]);
+
+  // Broadcast live presence when editing a funnel in the canvas
+  useEffect(() => {
+    if (!authLoaded || isLoginGateActive || section !== 'builder' || !activeFunnelId) return;
+    const userName = currentUser?.name || currentUser?.email || 'Operador';
+    const ping = () => {
+      void sendFunnelPresenceApi(activeFunnelId, {
+        clientId: presenceClientId,
+        userName,
+        active: true,
+      })
+        .then((res) => {
+          setEditorsByFunnel((prev) => ({ ...prev, [activeFunnelId]: res.editors }));
+        })
+        .catch(() => {
+          // non-blocking
+        });
+    };
+    ping();
+    const timer = window.setInterval(ping, 20_000);
+    return () => {
+      window.clearInterval(timer);
+      void sendFunnelPresenceApi(activeFunnelId, {
+        clientId: presenceClientId,
+        userName,
+        active: false,
+      }).catch(() => {
+        // non-blocking
+      });
+    };
+  }, [authLoaded, isLoginGateActive, section, activeFunnelId, presenceClientId, currentUser]);
+
   // Honor ?present=<funnelId> read-only share link on initial load
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -337,9 +402,32 @@ export default function App() {
   };
 
   const handleSaveFunnel = async (updated: Funnel, silent = false) => {
-    const res = await updateFunnelApi(updated.id, updated);
+    const known = funnels.find((f) => f.id === updated.id);
+    try {
+      const res = await updateFunnelApi(updated.id, {
+        ...updated,
+        expectedUpdatedAt: known?.updatedAt,
+      });
+      setConflictState(null);
+      setFunnels((prev) => prev.map((f) => (f.id === res.funnel.id ? res.funnel : f)));
+      if (!silent) showToast('Funil salvo no servidor.');
+    } catch (err: unknown) {
+      const e = err as { status?: number; code?: string; currentFunnel?: Funnel };
+      if (e?.status === 409 && e.code === 'FUNNEL_CONFLICT' && e.currentFunnel) {
+        setConflictState({ pendingFunnel: updated, serverFunnel: e.currentFunnel });
+        showToast('Conflito detectado: este funil foi alterado por outra aba/usuário.');
+        return;
+      }
+      throw err;
+    }
+  };
+
+  const handleForceOverwriteConflict = async () => {
+    if (!conflictState) return;
+    const res = await updateFunnelApi(conflictState.pendingFunnel.id, conflictState.pendingFunnel);
+    setConflictState(null);
     setFunnels((prev) => prev.map((f) => (f.id === res.funnel.id ? res.funnel : f)));
-    if (!silent) showToast('Funil salvo no servidor.');
+    showToast('Sua versão foi salva por cima da anterior.');
   };
 
   const handleCreateFunnel = async (payload: {
@@ -1333,9 +1421,43 @@ export default function App() {
 
               {section === 'builder' && activeFunnel && (
                 <>
+                  {conflictState && conflictState.pendingFunnel.id === activeFunnel.id && (
+                    <div className="px-4 py-2 bg-amber-50 border-b border-amber-200 text-amber-950 text-xs flex flex-wrap items-center justify-between gap-2 shrink-0">
+                      <span>
+                        <strong>Conflito de edição:</strong> este funil foi salvo em outra aba ou por outro usuário. Nada foi sobrescrito ainda.
+                      </span>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const latest = conflictState.serverFunnel;
+                            setConflictState(null);
+                            setFunnels((prev) =>
+                              prev.map((f) => (f.id === latest.id ? latest : f)),
+                            );
+                            showToast('Versão mais recente recarregada.');
+                          }}
+                          className="px-2.5 py-1 rounded bg-white border border-amber-300 text-amber-900 font-medium hover:bg-amber-100 cursor-pointer"
+                        >
+                          Recarregar versão atual
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleForceOverwriteConflict()}
+                          className="px-2.5 py-1 rounded bg-amber-900 text-white font-medium hover:bg-amber-950 cursor-pointer"
+                        >
+                          Salvar minha versão mesmo assim
+                        </button>
+                      </div>
+                    </div>
+                  )}
                   {builderSubTab === 'canvas' && (
+                    <ErrorBoundary scopeLabel="o canvas do funil" compact>
                     <FunnelCanvas
                       funnel={activeFunnel}
+                      activeEditors={(editorsByFunnel[activeFunnel.id] ?? []).filter(
+                        (e) => e.clientId !== presenceClientId,
+                      )}
                       companies={companies}
                       brands={brands}
                       products={products}
@@ -1394,6 +1516,7 @@ export default function App() {
                       }
                       onOpenOrCreateLinkedSubfunnel={handleOpenOrCreateLinkedSubfunnel}
                     />
+                    </ErrorBoundary>
                   )}
                   {builderSubTab === 'dashboard' && (
                     <FunnelDashboardView

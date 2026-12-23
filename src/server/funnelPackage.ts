@@ -436,6 +436,132 @@ export function deleteFunnelAsset(funnelId: string, assetId: string): boolean {
   return true;
 }
 
+export interface FunnelAssetIntegrityReport {
+  funnelId: string;
+  total: number;
+  okCount: number;
+  missingCount: number;
+  missing: Array<{
+    id: string;
+    label: string;
+    originalName: string;
+    nodeId?: string;
+    kind: FunnelAssetKind;
+    ext: string;
+  }>;
+}
+
+export function auditFunnelAssetsIntegrity(funnelId: string): FunnelAssetIntegrityReport {
+  const index = readIndex();
+  const funnelItems = index.items.filter((i) => i.funnelId === funnelId);
+  const funnelDir = resolveSafeFunnelDir(funnelId);
+  const missing: FunnelAssetIntegrityReport['missing'] = [];
+  let okCount = 0;
+
+  for (const item of funnelItems) {
+    const filePath = path.resolve(funnelDir, path.basename(item.storageKey));
+    const exists = filePath.startsWith(funnelDir + path.sep) && fs.existsSync(filePath);
+    if (exists) {
+      okCount += 1;
+    } else {
+      missing.push({
+        id: item.id,
+        label: item.label,
+        originalName: item.originalName,
+        nodeId: item.nodeId,
+        kind: item.kind,
+        ext: item.ext,
+      });
+    }
+  }
+
+  return {
+    funnelId,
+    total: funnelItems.length,
+    okCount,
+    missingCount: missing.length,
+    missing,
+  };
+}
+
+export function purgeMissingFunnelAssetRecords(funnelId: string): {
+  removedCount: number;
+  remainingCount: number;
+} {
+  const index = readIndex();
+  const funnelDir = resolveSafeFunnelDir(funnelId);
+  let removedCount = 0;
+  const kept = index.items.filter((item) => {
+    if (item.funnelId !== funnelId) return true;
+    const filePath = path.resolve(funnelDir, path.basename(item.storageKey));
+    const exists = filePath.startsWith(funnelDir + path.sep) && fs.existsSync(filePath);
+    if (!exists) {
+      removedCount += 1;
+      return false;
+    }
+    return true;
+  });
+  if (removedCount > 0) {
+    index.items = kept;
+    writeIndex(index);
+  }
+  const remainingCount = kept.filter((i) => i.funnelId === funnelId).length;
+  return { removedCount, remainingCount };
+}
+
+/**
+ * Replaces the physical binary of an existing asset record while preserving its ID,
+ * node link, and cover flag — ideal for recovering missing files in 1 click.
+ */
+export function replaceFunnelAssetFile(params: {
+  funnelId: string;
+  assetId: string;
+  originalName: string;
+  mimeType?: string;
+  buffer: Buffer;
+}): FunnelAssetRecord | null {
+  const index = readIndex();
+  const idx = index.items.findIndex(
+    (item) => item.funnelId === params.funnelId && item.id === params.assetId,
+  );
+  if (idx < 0) return null;
+
+  const current = index.items[idx];
+  const target = prepareFunnelAssetTarget(params.funnelId, params.originalName || current.originalName);
+  fs.writeFileSync(target.targetPath, params.buffer);
+
+  // Remove old file if it existed on disk with a different storageKey
+  try {
+    const funnelDir = resolveSafeFunnelDir(params.funnelId);
+    const oldPath = path.resolve(funnelDir, path.basename(current.storageKey));
+    if (
+      oldPath !== target.targetPath &&
+      oldPath.startsWith(funnelDir + path.sep) &&
+      fs.existsSync(oldPath)
+    ) {
+      fs.rmSync(oldPath, { force: true });
+    }
+  } catch {
+    // non-blocking cleanup
+  }
+
+  const resolvedMime = resolveMimeType(target.safeOriginal, params.mimeType);
+  const nextKind = classifyAssetKind(target.safeOriginal, resolvedMime);
+  const updated: StoredAssetEntry = {
+    ...current,
+    storageKey: target.storageKey,
+    originalName: target.safeOriginal,
+    ext: target.safeExt,
+    mimeType: resolvedMime,
+    kind: nextKind,
+    inlineSafe: isInlineSafeExtension(target.safeExt),
+    sizeBytes: params.buffer.byteLength,
+  };
+  index.items[idx] = updated;
+  writeIndex(index);
+  return stripStorageKey(updated);
+}
+
 export interface PackageFileEntry {
   relativePath: string;
   buffer: Buffer;

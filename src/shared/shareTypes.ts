@@ -1,5 +1,20 @@
 import type { Funnel, FunnelAssetRecord, ProductRecord } from './types.ts';
 
+export type ShareReviewKind = 'comment' | 'approved' | 'changes_requested';
+
+export interface ShareReviewEntry {
+  id: string;
+  shareId: string;
+  funnelId: string;
+  nodeId: string;
+  nodeLabel?: string;
+  kind: ShareReviewKind;
+  authorName: string;
+  message: string;
+  resolved: boolean;
+  createdAt: string;
+}
+
 export interface ShareLinkMeta {
   id: string;
   title: string;
@@ -9,13 +24,20 @@ export interface ShareLinkMeta {
   showFinancials: boolean;
   showDossier: boolean;
   allowExport: boolean;
+  allowComments: boolean;
+  hasPassword: boolean;
   active: boolean;
   tokenPreview: string;
   createdAt: string;
   expiresAt?: string | null;
   lastViewedAt?: string | null;
   viewCount: number;
+  reviewCount: number;
+  unresolvedReviewCount: number;
   createdBy?: string;
+  brandName?: string;
+  brandColor?: string;
+  brandLogoUrl?: string;
 }
 
 export interface ShareLinkCreateInput {
@@ -26,7 +48,12 @@ export interface ShareLinkCreateInput {
   showFinancials?: boolean;
   showDossier?: boolean;
   allowExport?: boolean;
+  allowComments?: boolean;
+  password?: string;
   expiresInDays?: number | null;
+  brandName?: string;
+  brandColor?: string;
+  brandLogoUrl?: string;
 }
 
 export interface ShareLinkUpdateInput {
@@ -37,8 +64,13 @@ export interface ShareLinkUpdateInput {
   showFinancials?: boolean;
   showDossier?: boolean;
   allowExport?: boolean;
+  allowComments?: boolean;
+  password?: string | null;
   active?: boolean;
   expiresInDays?: number | null;
+  brandName?: string | null;
+  brandColor?: string | null;
+  brandLogoUrl?: string | null;
 }
 
 export interface ShareLinkCreateResponse {
@@ -67,13 +99,36 @@ export interface PublicShareSnapshot {
     showFinancials: boolean;
     showDossier: boolean;
     allowExport: boolean;
+    allowComments: boolean;
     includeSubfunnels: boolean;
     expiresAt?: string | null;
     createdAt: string;
     rootFunnelId: string;
+    brandName?: string;
+    brandColor?: string;
+    brandLogoUrl?: string;
   };
   funnels: Funnel[];
   brandNamesByFunnelId: Record<string, string>;
   products: Array<Pick<ProductRecord, 'id' | 'name' | 'role' | 'avgTicket' | 'description'>>;
   assetsByFunnelId: Record<string, PublicShareAssetMeta[]>;
+  reviews: Array<Omit<ShareReviewEntry, 'shareId'>>;
 }
+
+export type ShareAuditEventKind =
+  | 'share_open'
+  | 'share_unlock_ok'
+  | 'share_unlock_fail'
+  | 'share_review';
+
+export interface ShareAuditEvent {
+  id: string;
+  shareId: string;
+  shareTitle: string;
+  tokenPreview: string;
+  kind: ShareAuditEventKind;
+  detail?: string;
+  sourceLabel?: string;
+  ts: string;
+}
+

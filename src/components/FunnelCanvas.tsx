@@ -15,6 +15,7 @@ import {
   Droplets,
   Eye,
   Filter,
+  FlaskConical,
   FolderOpen,
   GitBranch,
   GitMerge,
@@ -73,6 +74,12 @@ import {
   getFunnelAncestors,
   wouldCreateCycle,
 } from '../shared/fractalFunnel';
+import { computeFunnelSnapshotDiff } from '../shared/funnelDiff';
+import { CanvasDiffBanner } from './canvas/CanvasDiffBanner';
+import { CanvasPresenceChip, type ActiveEditor } from './canvas/CanvasPresenceChip';
+import { computeVisibleNodeIds } from './canvas/canvasViewport';
+import { NodeExecutionPanel } from './NodeExecutionPanel';
+import { ExecutionCenterDrawer } from './ExecutionCenterDrawer';
 import {
   applyPeriodFilterToFunnel,
   computeFunnelKPIs,
@@ -186,6 +193,7 @@ interface FunnelCanvasProps {
   onDiscardDraft?: () => Promise<void>;
   onOpenPresentation?: () => void;
   onOpenShareModal?: () => void;
+  activeEditors?: ActiveEditor[];
   assetsRefreshToken?: number;
   openAssetsSignal?: number;
   onOpenImportModal?: () => void;
@@ -332,6 +340,7 @@ export function FunnelCanvas({
   onDiscardDraft,
   onOpenPresentation,
   onOpenShareModal,
+  activeEditors = [],
   assetsRefreshToken = 0,
   openAssetsSignal = 0,
   onOpenImportModal,
@@ -389,6 +398,9 @@ export function FunnelCanvas({
   );
   const [activeSubflowNodeId, setActiveSubflowNodeId] = useState<string | null>(null);
   const [opsChecklistDraft, setOpsChecklistDraft] = useState('');
+  const [opsRulesExpanded, setOpsRulesExpanded] = useState(false);
+  const [executionCenterOpen, setExecutionCenterOpen] = useState(false);
+  const [showSnapshotDiff, setShowSnapshotDiff] = useState(false);
   const [aiDrawerOpen, setAiDrawerOpen] = useState(false);
   const [aiAutoStartSignal, setAiAutoStartSignal] = useState(0);
   const [aiHighlightedNodeIds, setAiHighlightedNodeIds] = useState<string[]>([]);
@@ -916,6 +928,26 @@ export function FunnelCanvas({
     }
     return diff;
   }, [displayedGraph, funnel.nodes]);
+
+  const snapshotDiff = useMemo(
+    () =>
+      computeFunnelSnapshotDiff({
+        nodes: localNodes,
+        edges: localEdges,
+        publishedSnapshot: funnel.publishedSnapshot,
+      }),
+    [localNodes, localEdges, funnel.publishedSnapshot],
+  );
+
+  const snapshotDiffNodeMap = useMemo(() => {
+    const map = new Map<string, 'added' | 'modified'>();
+    if (!showSnapshotDiff || !snapshotDiff.hasPublished || displayedGraph.isVariationPreview) {
+      return map;
+    }
+    for (const n of snapshotDiff.addedNodes) map.set(n.id, 'added');
+    for (const m of snapshotDiff.modifiedNodes) map.set(m.nodeId, 'modified');
+    return map;
+  }, [showSnapshotDiff, snapshotDiff, displayedGraph.isVariationPreview]);
 
   const leadsCountByNode = useMemo(() => {
     const map = new Map<string, number>();
@@ -2417,6 +2449,20 @@ ${nodeSvg}
             <span className="hidden sm:inline">Auditar IA</span>
           </button>
 
+          <button
+            type="button"
+            onClick={() => setExecutionCenterOpen(true)}
+            title="Sala de Guerra, Sandbox, aprovações, sangramento em R$ e ROI"
+            className={`px-2.5 py-1.5 text-xs font-medium rounded-lg border flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+              executionCenterOpen
+                ? 'bg-[#000000] text-white border-[#000000] font-semibold'
+                : 'text-slate-700 bg-white border-slate-200 hover:bg-slate-50 hover:border-slate-300'
+            }`}
+          >
+            <FlaskConical className="w-3.5 h-3.5" />
+            <span className="hidden sm:inline">Execução</span>
+          </button>
+
           {/* Compact "Mais" Menu for Secondary Controls */}
           <div ref={moreMenuRef} className="relative">
             <button
@@ -2670,6 +2716,26 @@ ${nodeSvg}
                     </button>
                   )}
 
+                  {snapshotDiff.hasPublished && !displayedGraph.isVariationPreview && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSnapshotDiff((v) => !v);
+                        setMoreMenuOpen(false);
+                      }}
+                      className={`px-2.5 py-1.5 rounded-lg border font-medium flex items-center gap-1.5 cursor-pointer ${
+                        showSnapshotDiff
+                          ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-200'
+                          : 'border-[#CBD5E1]/20 bg-[#18181B] hover:bg-[#27272A] text-[#F1F5F9]'
+                      }`}
+                    >
+                      <GitMerge className="w-3.5 h-3.5 shrink-0" />
+                      <span className="truncate">
+                        Diff publicado{snapshotDiff.totalChanges > 0 ? ` (${snapshotDiff.totalChanges})` : ''}
+                      </span>
+                    </button>
+                  )}
+
                   <button
                     type="button"
                     onClick={() => {
@@ -2711,6 +2777,8 @@ ${nodeSvg}
               </div>
             )}
           </div>
+
+          <CanvasPresenceChip editors={activeEditors} />
 
           {onPublishFunnel && !isReadOnlyVariation && hasDraftDelta && (
             <button
@@ -3799,6 +3867,11 @@ ${nodeSvg}
             </div>
           )}
 
+          {/* Published vs Draft Visual Diff Summary Bar */}
+          {showSnapshotDiff && snapshotDiff.hasPublished && !displayedGraph.isVariationPreview && (
+            <CanvasDiffBanner diff={snapshotDiff} onClose={() => setShowSnapshotDiff(false)} />
+          )}
+
           {/* Multi-select floating batch bar */}
           {selectedNodeIds.length > 1 && !isReadOnlyVariation && (
             <div
@@ -4626,10 +4699,32 @@ ${nodeSvg}
                 }
               }
 
-              return displayedGraph.nodes.map((node) => {
+              const pinnedIds = new Set<string>(selectedNodeIds);
+              if (hoveredNodeId) pinnedIds.add(hoveredNodeId);
+              if (connectingFrom) pinnedIds.add(connectingFrom.nodeId);
+              for (const id of aiHighlightedNodeIds) pinnedIds.add(id);
+              for (const id of snapshotDiffNodeMap.keys()) pinnedIds.add(id);
+              const rect = canvasRef.current?.getBoundingClientRect();
+              const visibleNodeIds = computeVisibleNodeIds({
+                nodes: displayedGraph.nodes,
+                viewport: {
+                  width: rect?.width ?? 1440,
+                  height: rect?.height ?? 900,
+                  panX: pan.x,
+                  panY: pan.y,
+                  zoom,
+                },
+                getNodeWidth: getNodeCardWidth,
+                pinnedIds,
+              });
+
+              return displayedGraph.nodes
+                .filter((node) => visibleNodeIds.has(node.id))
+                .map((node) => {
                 const isSelected = selectedNodeIds.includes(node.id);
                 const cardWidth = getNodeCardWidth(node);
-                const diffKind = variationDiffMap.get(node.id);
+                const diffKind =
+                  variationDiffMap.get(node.id) ?? snapshotDiffNodeMap.get(node.id);
                 const nodeLeadsCount = leadsCountByNode.get(node.id) ?? 0;
                 const isDimmedByFocus =
                   focusNeighbors.size > 0 && !focusNeighbors.has(node.id) && !isSelected;
@@ -4804,7 +4899,13 @@ ${nodeSvg}
                           : 'bg-blue-600 text-white border-blue-600'
                       }`}
                     >
-                      {diffKind === 'added' ? '+ Novo na Variação' : 'Modificado'}
+                      {showSnapshotDiff && !displayedGraph.isVariationPreview
+                        ? diffKind === 'added'
+                          ? '+ Novo no rascunho'
+                          : 'Alterado vs. publicado'
+                        : diffKind === 'added'
+                          ? '+ Novo na Variação'
+                          : 'Modificado'}
                     </span>
                   )}
 
@@ -6661,19 +6762,35 @@ ${nodeSvg}
                   </div>
                 </div>
 
-                {/* Fase 2: Regras Operacionais, Critérios & QA (Sem poluir o card) */}
+                {/* Fase 2: Regras Operacionais, Critérios & QA (Recolhido por padrão) */}
                 <div className="p-3 rounded-lg bg-slate-50 border border-slate-200 space-y-2.5">
-                  <div className="flex items-center justify-between">
+                  <button
+                    type="button"
+                    onClick={() => setOpsRulesExpanded((v) => !v)}
+                    className="w-full flex items-center justify-between text-left cursor-pointer"
+                  >
                     <div className="text-[11px] font-semibold text-slate-800 flex items-center gap-1.5">
+                      {opsRulesExpanded ? (
+                        <ChevronDown className="w-3.5 h-3.5 text-slate-500" />
+                      ) : (
+                        <ChevronRight className="w-3.5 h-3.5 text-slate-500" />
+                      )}
                       <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
                       <span>Regras, Critérios & QA</span>
                     </div>
-                    {countNodeOpsRules(selectedNode.opsRules) > 0 && (
+                    {countNodeOpsRules(selectedNode.opsRules) > 0 ? (
                       <span className="text-[10px] font-mono text-emerald-700">
                         {countNodeOpsRules(selectedNode.opsRules)} ativos
                       </span>
+                    ) : (
+                      <span className="text-[10px] text-slate-400">
+                        {opsRulesExpanded ? 'Recolher' : 'Expandir'}
+                      </span>
                     )}
-                  </div>
+                  </button>
+
+                  {opsRulesExpanded && (
+                  <>
 
                   <div>
                     <label className="block text-[10.5px] text-slate-500 mb-0.5">Fase / Esteira</label>
@@ -6830,7 +6947,17 @@ ${nodeSvg}
                       </div>
                     )}
                   </div>
+                  </>
+                  )}
                 </div>
+
+                <NodeExecutionPanel
+                  funnelId={funnel.id}
+                  nodeId={selectedNode.id}
+                  nodeLabel={selectedNode.label}
+                  readOnly={isReadOnlyVariation}
+                  onOpenCenter={() => setExecutionCenterOpen(true)}
+                />
 
                 {/* Traffic Source UTM & CPC/CTR Config */}
                 {selectedNode.category === 'traffic' && !isWhatsAppNodeType(selectedNode.type) && (
@@ -8001,6 +8128,15 @@ ${nodeSvg}
           }
           setSaveBlockModalOpen(false);
         }}
+      />
+
+      <ExecutionCenterDrawer
+        open={executionCenterOpen}
+        funnelId={funnel.id}
+        funnelName={funnel.name}
+        nodes={localNodes.map((n) => ({ id: n.id, label: n.label }))}
+        selectedNodeId={selectedNode?.id ?? null}
+        onClose={() => setExecutionCenterOpen(false)}
       />
     </div>
   );

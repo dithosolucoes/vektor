@@ -2,13 +2,19 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import {
+  addShareReview,
   buildPublicShareSnapshot,
   createShareLink,
   deleteShareLink,
   listShareLinks,
+  listShareReviews,
   resolveShareLinkByToken,
   rotateShareLinkToken,
+  setShareReviewResolved,
+  signShareUnlockToken,
   updateShareLink,
+  verifyPasswordHash,
+  verifyShareUnlockToken,
 } from '../src/server/shareLinksStore.ts';
 import type { Funnel, ProductRecord } from '../src/shared/types.ts';
 
@@ -200,5 +206,66 @@ describe('Isolated token-based share links', () => {
     expect(snap2.funnels[0].nodes[0].metrics.revenue).toBe(9600);
     expect(snap2.funnels[0].nodes[0].dossier?.scripts?.length).toBe(1);
     expect(snap2.products[0].avgTicket).toBe(997);
+  });
+
+  it('protects share links with scrypt passwords and HMAC unlock tokens', () => {
+    const { link, token } = createShareLink({
+      title: 'Entrega com senha',
+      funnelIds: ['fun-secret'],
+      includeSubfunnels: false,
+      showMetrics: true,
+      showFinancials: false,
+      showDossier: false,
+      password: 'Cliente@2026!',
+    });
+    createdIds.push(link.id);
+
+    expect(link.hasPassword).toBe(true);
+    const rawFile = fs.readFileSync(SHARE_FILE, 'utf8');
+    expect(rawFile).not.toContain('Cliente@2026!');
+
+    const resolved = resolveShareLinkByToken(token);
+    expect(resolved.status).toBe('ok');
+    if (resolved.status === 'ok') {
+      expect(verifyPasswordHash('Cliente@2026!', resolved.passwordHash)).toBe(true);
+      expect(verifyPasswordHash('wrong-pass', resolved.passwordHash)).toBe(false);
+    }
+
+    const unlockToken = signShareUnlockToken(link.id);
+    expect(verifyShareUnlockToken(unlockToken, link.id)).toBe(true);
+    expect(verifyShareUnlockToken(unlockToken, 'other-share-id')).toBe(false);
+    expect(verifyShareUnlockToken(`${unlockToken}tampered`, link.id)).toBe(false);
+  });
+
+  it('supports client review comments, approval decisions, and owner resolution', () => {
+    const { link } = createShareLink({
+      title: 'Revisão cliente',
+      funnelIds: ['fun-review'],
+      includeSubfunnels: false,
+      showMetrics: true,
+      showFinancials: false,
+      showDossier: true,
+      allowComments: true,
+    });
+    createdIds.push(link.id);
+
+    const created = addShareReview(link.id, {
+      funnelId: 'fun-review',
+      nodeId: 'n1',
+      nodeLabel: 'Página Principal',
+      authorName: 'Cliente Teste',
+      kind: 'changes_requested',
+      message: 'Ajustar headline principal.',
+    });
+    expect(created).not.toBeNull();
+    expect(listShareReviews(link.id)).toHaveLength(1);
+    expect(listShareReviews(link.id)[0].resolved).toBe(false);
+
+    const resolved = setShareReviewResolved(link.id, created!.id, true);
+    expect(resolved?.resolved).toBe(true);
+
+    const meta = listShareLinks().find((l) => l.id === link.id);
+    expect(meta?.reviewCount).toBe(1);
+    expect(meta?.unresolvedReviewCount).toBe(0);
   });
 });

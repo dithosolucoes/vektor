@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import { listAuthAccountsForSync } from './auth.ts';
 import {
   computeIdeaScore,
   type BrainAttachment,
@@ -296,32 +297,6 @@ function buildSeedState(): StoredBrainState {
       name: 'Operador Principal',
       email: 'admin@vektorfunnel.local',
       role: 'admin',
-      active: true,
-      allowedCompanyIds: [],
-      allowedBrandIds: [],
-      allowedFunnelIds: [],
-      hasPassword: false,
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: 'usr-ana',
-      name: 'Ana · Recuperação',
-      email: 'ana@vektorfunnel.local',
-      role: 'operator',
-      active: true,
-      allowedCompanyIds: [],
-      allowedBrandIds: [],
-      allowedFunnelIds: [],
-      hasPassword: false,
-      createdAt: now,
-      updatedAt: now,
-    },
-    {
-      id: 'usr-bruno',
-      name: 'Bruno · Closer',
-      email: 'bruno@vektorfunnel.local',
-      role: 'strategist',
       active: true,
       allowedCompanyIds: [],
       allowedBrandIds: [],
@@ -677,6 +652,54 @@ function readBrain(): StoredBrainState {
       retention: parsed.retention ?? seed.retention,
       connectors: Array.isArray(parsed.connectors) && parsed.connectors.length > 0 ? parsed.connectors : seed.connectors,
     };
+    const authAccounts = listAuthAccountsForSync();
+    const LEGACY_MOCK_EMAILS = new Set(['ana@vektorfunnel.local', 'bruno@vektorfunnel.local']);
+    const referencedOwnerIds = new Set<string>();
+    for (const it of cache.items) if (it.ownerId) referencedOwnerIds.add(it.ownerId);
+    for (const t of cache.tasks) if (t.assigneeId) referencedOwnerIds.add(t.assigneeId);
+
+    cache.users = cache.users.filter((u) => {
+      if (LEGACY_MOCK_EMAILS.has(u.email.toLowerCase()) && !referencedOwnerIds.has(u.id)) {
+        return false;
+      }
+      return true;
+    });
+
+    if (authAccounts.length > 0) {
+      const existingByEmail = new Map(cache.users.map((u) => [u.email.toLowerCase(), u]));
+      for (const acc of authAccounts) {
+        const key = acc.email.toLowerCase();
+        const roleMap: Record<typeof acc.role, BrainUser['role']> = {
+          owner: 'admin',
+          manager: 'strategist',
+          sales: 'operator',
+          viewer: 'viewer_external',
+        };
+        const existing = existingByEmail.get(key);
+        if (existing) {
+          existing.name = acc.name;
+          existing.role = roleMap[acc.role];
+          existing.active = acc.active;
+          existing.allowedCompanyIds = acc.companyIds ?? [];
+          existing.allowedBrandIds = acc.brandIds ?? [];
+          existing.allowedFunnelIds = acc.funnelIds ?? [];
+        } else {
+          cache.users.push({
+            id: acc.id,
+            name: acc.name,
+            email: acc.email,
+            role: roleMap[acc.role],
+            active: acc.active,
+            allowedCompanyIds: acc.companyIds ?? [],
+            allowedBrandIds: acc.brandIds ?? [],
+            allowedFunnelIds: acc.funnelIds ?? [],
+            hasPassword: true,
+            createdAt: acc.createdAt,
+            updatedAt: new Date().toISOString(),
+          });
+        }
+      }
+    }
     return cache;
   } catch {
     const seeded = buildSeedState();

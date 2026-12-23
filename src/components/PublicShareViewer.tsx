@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent, type WheelEvent } from 'react';
 import {
   ArrowLeft,
+  CheckCircle2,
   ChevronRight,
   ExternalLink,
   FileCode2,
   FileDown,
   GitBranch,
   Layers,
+  List,
   Loader2,
   Lock,
   Maximize2,
+  MessageSquare,
   Minus,
   Plus,
   X,
@@ -27,11 +30,21 @@ import {
   type FunnelNode,
   type ProductRecord,
 } from '../shared/types.ts';
-import type { PublicShareAssetMeta, PublicShareSnapshot } from '../shared/shareTypes.ts';
+import type {
+  PublicShareAssetMeta,
+  PublicShareSnapshot,
+  ShareReviewKind,
+} from '../shared/shareTypes.ts';
 import { exportPresentationHtml, exportPresentationPdf } from '../lib/presentationExport.ts';
-import { fetchPublicShareSnapshot, getPublicShareAssetUrl } from '../lib/shareLinksApi.ts';
+import {
+  fetchPublicShareSnapshot,
+  getPublicShareAssetUrl,
+  submitPublicShareReviewApi,
+  unlockPublicShareApi,
+} from '../lib/shareLinksApi.ts';
 import { NodeCardBody } from './NodeCardBody.tsx';
 import { NodeCoverMediaStrip } from './NodeAssetsPanel.tsx';
+import { ShareMobileListView } from './ShareMobileListView.tsx';
 
 const ZONE_BG: Record<string, string> = {
   slate: 'bg-slate-100/70 border-slate-300/70 text-slate-600',
@@ -87,11 +100,24 @@ export function PublicShareViewer({ token }: { token: string }) {
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [errorStatus, setErrorStatus] = useState<number | null>(null);
+  const [passwordRequired, setPasswordRequired] = useState(false);
+  const [passwordTitle, setPasswordTitle] = useState<string | null>(null);
+  const [passwordInput, setPasswordInput] = useState('');
+  const [unlockToken, setUnlockToken] = useState<string | null>(null);
+  const [unlockBusy, setUnlockBusy] = useState(false);
+  const [unlockError, setUnlockError] = useState<string | null>(null);
   const [snapshot, setSnapshot] = useState<PublicShareSnapshot | null>(null);
+  const [reviewAuthor, setReviewAuthor] = useState('');
+  const [reviewMessage, setReviewMessage] = useState('');
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewError, setReviewError] = useState<string | null>(null);
 
   const [activeFunnelId, setActiveFunnelId] = useState<string | null>(null);
   const [navStack, setNavStack] = useState<string[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
+  const [viewMode, setViewMode] = useState<'canvas' | 'list'>(() =>
+    typeof window !== 'undefined' && window.innerWidth < 768 ? 'list' : 'canvas',
+  );
 
   const [scale, setScale] = useState(0.72);
   const [pan, setPan] = useState({ x: 40, y: 40 });
@@ -103,35 +129,88 @@ export function PublicShareViewer({ token }: { token: string }) {
   const [htmlBusy, setHtmlBusy] = useState(false);
   const [exportErr, setExportErr] = useState<string | null>(null);
 
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    setErrorMsg(null);
-    setErrorStatus(null);
-    void fetchPublicShareSnapshot(token)
-      .then((data) => {
-        if (!active) return;
+  const loadSnapshot = useCallback(
+    async (uToken?: string | null) => {
+      setLoading(true);
+      setErrorMsg(null);
+      setErrorStatus(null);
+      try {
+        const data = await fetchPublicShareSnapshot(token, uToken);
+        setPasswordRequired(false);
         setSnapshot(data);
         const startId = data.share.rootFunnelId || data.funnels[0]?.id || null;
-        setActiveFunnelId(startId);
-        setNavStack(startId ? [startId] : []);
+        setActiveFunnelId((prev) => prev ?? startId);
+        setNavStack((prev) => (prev.length > 0 ? prev : startId ? [startId] : []));
         document.title = `${data.share.title} — Visualização compartilhada`;
-      })
-      .catch((err: unknown) => {
-        if (!active) return;
-        const status = (err as { status?: number })?.status ?? null;
-        setErrorStatus(status);
+      } catch (err: unknown) {
+        const e = err as { status?: number; passwordRequired?: boolean; title?: string };
+        if (e?.passwordRequired) {
+          setPasswordRequired(true);
+          setPasswordTitle(e.title ?? null);
+          return;
+        }
+        setErrorStatus(e?.status ?? null);
         setErrorMsg(
           err instanceof Error ? err.message : 'Não foi possível carregar este link compartilhado.',
         );
-      })
-      .finally(() => {
-        if (active) setLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [token]);
+      } finally {
+        setLoading(false);
+      }
+    },
+    [token],
+  );
+
+  useEffect(() => {
+    void loadSnapshot(unlockToken);
+  }, [loadSnapshot, unlockToken]);
+
+  const handleUnlockSubmit = async () => {
+    if (!passwordInput.trim()) return;
+    setUnlockBusy(true);
+    setUnlockError(null);
+    try {
+      const nextUnlock = await unlockPublicShareApi(token, passwordInput);
+      setUnlockToken(nextUnlock);
+      setPasswordInput('');
+    } catch (err) {
+      setUnlockError(err instanceof Error ? err.message : 'Senha incorreta.');
+    } finally {
+      setUnlockBusy(false);
+    }
+  };
+
+  const handleSubmitReview = async (kind: ShareReviewKind) => {
+    if (!activeFunnel || !selectedNodeId) return;
+    if (!reviewAuthor.trim()) {
+      setReviewError('Digite seu nome.');
+      return;
+    }
+    if (kind !== 'approved' && !reviewMessage.trim()) {
+      setReviewError('Escreva um comentário ou o ajuste desejado.');
+      return;
+    }
+    setReviewBusy(true);
+    setReviewError(null);
+    try {
+      const created = await submitPublicShareReviewApi(
+        token,
+        {
+          funnelId: activeFunnel.id,
+          nodeId: selectedNodeId,
+          kind,
+          authorName: reviewAuthor.trim(),
+          message: reviewMessage.trim(),
+        },
+        unlockToken,
+      );
+      setSnapshot((prev) => (prev ? { ...prev, reviews: [created, ...prev.reviews] } : prev));
+      setReviewMessage('');
+    } catch (err) {
+      setReviewError(err instanceof Error ? err.message : 'Erro ao enviar feedback.');
+    } finally {
+      setReviewBusy(false);
+    }
+  };
 
   const funnelsById = useMemo(
     () => new Map((snapshot?.funnels ?? []).map((f) => [f.id, f])),
@@ -369,6 +448,48 @@ export function PublicShareViewer({ token }: { token: string }) {
     );
   }
 
+  if (passwordRequired) {
+    return (
+      <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
+        <div className="max-w-sm w-full bg-white border border-slate-200 rounded-xl p-7">
+          <div className="w-10 h-10 rounded-lg bg-slate-900 text-white flex items-center justify-center mb-4">
+            <Lock className="w-4 h-4" />
+          </div>
+          <h1 className="text-base font-semibold text-slate-900">
+            {passwordTitle || 'Acesso protegido'}
+          </h1>
+          <p className="text-xs text-slate-500 mt-1 leading-relaxed">
+            Digite a senha enviada para abrir esta visualização compartilhada.
+          </p>
+          <form
+            className="mt-5 space-y-3"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void handleUnlockSubmit();
+            }}
+          >
+            <input
+              type="password"
+              value={passwordInput}
+              onChange={(e) => setPasswordInput(e.target.value)}
+              placeholder="Senha de acesso"
+              autoFocus
+              className="w-full h-9 px-3 text-xs border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+            />
+            {unlockError && <div className="text-xs text-rose-700">{unlockError}</div>}
+            <button
+              type="submit"
+              disabled={unlockBusy || !passwordInput.trim()}
+              className="w-full h-9 bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-white text-xs font-medium rounded-lg cursor-pointer"
+            >
+              {unlockBusy ? 'Verificando...' : 'Abrir visualização'}
+            </button>
+          </form>
+        </div>
+      </div>
+    );
+  }
+
   if (errorMsg || !snapshot || !activeFunnel) {
     return (
       <div className="min-h-screen bg-[#F8FAFC] flex items-center justify-center p-6">
@@ -397,18 +518,43 @@ export function PublicShareViewer({ token }: { token: string }) {
       ? funnelsById.get(selectedNode.childFunnelId)
       : undefined;
 
+  const safeBrandLogoUrl = safeHttpHref(share.brandLogoUrl);
+  const safeBrandColor =
+    share.brandColor && /^#[0-9a-fA-F]{6}$/.test(share.brandColor) ? share.brandColor : '#0F172A';
+
   return (
     <div className="fixed inset-0 bg-[#F8FAFC] flex flex-col overflow-hidden text-slate-900">
       {/* Isolated Read-Only Header */}
       <header className="h-14 shrink-0 bg-white border-b border-slate-200 px-4 sm:px-5 flex items-center justify-between gap-4">
         <div className="flex items-center gap-3 min-w-0">
-          <div className="w-7 h-7 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
-            <svg viewBox="0 0 24 24" className="w-4 h-4" fill="none" stroke="currentColor" strokeWidth="2.2">
-              <path d="M4 5h16l-5.5 7.2v5.3l-5 2v-7.3L4 5z" strokeLinecap="round" strokeLinejoin="round" />
+          {safeBrandLogoUrl ? (
+            <img
+              src={safeBrandLogoUrl}
+              alt={share.brandName || share.title}
+              className="w-8 h-8 rounded-lg object-contain border border-slate-200 bg-white shrink-0"
+            />
+          ) : (
+            <svg viewBox="0 0 28 28" className="w-7 h-7 shrink-0" aria-hidden="true">
+              <rect width="28" height="28" rx="8" fill={safeBrandColor} />
+              <path
+                d="M7.5 8.5h13l-4.5 6v4.3l-4 1.6v-5.9l-4.5-6z"
+                fill="none"
+                stroke="#FFFFFF"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              />
             </svg>
-          </div>
+          )}
           <div className="min-w-0">
-            <div className="text-sm font-semibold text-slate-900 truncate">{share.title}</div>
+            <div className="flex items-center gap-2 min-w-0">
+              <span className="text-sm font-semibold text-slate-900 truncate">{share.title}</span>
+              {share.brandName && (
+                <span className="hidden sm:inline text-[11px] font-medium text-slate-500 truncate">
+                  {share.brandName}
+                </span>
+              )}
+            </div>
             <div className="flex items-center gap-1.5 text-[11px] text-slate-500 truncate">
               <span>Somente leitura</span>
               {activeBrandName && (
@@ -455,6 +601,25 @@ export function PublicShareViewer({ token }: { token: string }) {
               ))}
             </select>
           )}
+
+          <button
+            type="button"
+            onClick={() => setViewMode((v) => (v === 'canvas' ? 'list' : 'canvas'))}
+            title={viewMode === 'canvas' ? 'Alternar para leitura em lista' : 'Alternar para mapa visual'}
+            className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+          >
+            {viewMode === 'canvas' ? (
+              <>
+                <List className="w-3.5 h-3.5" />
+                <span>Lista</span>
+              </>
+            ) : (
+              <>
+                <Layers className="w-3.5 h-3.5" />
+                <span>Mapa</span>
+              </>
+            )}
+          </button>
 
           {share.allowExport && (
             <>
@@ -522,8 +687,23 @@ export function PublicShareViewer({ token }: { token: string }) {
         </div>
       )}
 
-      {/* Main Split: Interactive Canvas + Optional Read-Only Details Drawer */}
+      {/* Main Split: Interactive Canvas OR Mobile-Friendly List + Optional Read-Only Details Drawer */}
       <div className="flex-1 flex min-h-0 relative overflow-hidden">
+        {viewMode === 'list' ? (
+          <ShareMobileListView
+            token={token}
+            unlockToken={unlockToken}
+            funnel={activeFunnel}
+            assets={activeAssets}
+            reviews={snapshot.reviews ?? []}
+            showMetrics={share.showMetrics}
+            showFinancials={share.showFinancials}
+            selectedNodeId={selectedNodeId}
+            onSelectNode={(nodeId) => setSelectedNodeId(nodeId)}
+            onOpenSubfunnel={(childId) => navigateToFunnel(childId, true)}
+            authorizedFunnelIds={new Set(funnelsById.keys())}
+          />
+        ) : (
         <div
           ref={stageRef}
           onWheel={handleWheel}
@@ -660,7 +840,7 @@ export function PublicShareViewer({ token }: { token: string }) {
                       <NodeCoverMediaStrip
                         coverAsset={toAssetRecord(coverMeta)}
                         assetsCount={nodeFiles.length}
-                        srcOverride={getPublicShareAssetUrl(token, activeFunnel.id, coverMeta.id)}
+                        srcOverride={getPublicShareAssetUrl(token, activeFunnel.id, coverMeta.id, unlockToken)}
                       />
                     )}
                     <NodeCardBody
@@ -675,6 +855,27 @@ export function PublicShareViewer({ token }: { token: string }) {
                       dossierCount={dossierCount}
                     />
                   </div>
+                  {(() => {
+                    const nReviews = snapshot.reviews.filter(
+                      (r) => r.funnelId === activeFunnel.id && r.nodeId === node.id,
+                    );
+                    if (nReviews.length === 0) return null;
+                    const isApproved = nReviews.some((r) => r.kind === 'approved');
+                    return (
+                      <div className="px-3 py-1.5 border-t border-slate-100 text-[10.5px] text-slate-600 flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1 tabular-nums">
+                          <MessageSquare className="w-3 h-3 text-slate-400" />
+                          {nReviews.length} feedback{nReviews.length === 1 ? '' : 's'}
+                        </span>
+                        {isApproved && (
+                          <span className="flex items-center gap-1 text-emerald-700 font-medium">
+                            <CheckCircle2 className="w-3 h-3" />
+                            Aprovada
+                          </span>
+                        )}
+                      </div>
+                    );
+                  })()}
                   {authorizedChild && (
                     <button
                       type="button"
@@ -783,6 +984,7 @@ export function PublicShareViewer({ token }: { token: string }) {
             </button>
           </div>
         </div>
+        )}
 
         {/* Read-Only Card Details Drawer */}
         {selectedNode && (
@@ -936,6 +1138,86 @@ export function PublicShareViewer({ token }: { token: string }) {
                       )}
                     </div>
                   ))}
+                </div>
+              )}
+
+              {share.allowComments && (
+                <div className="pt-3 border-t border-slate-200 space-y-3">
+                  <div className="text-[11px] font-semibold text-slate-800">
+                    Revisão e comentários
+                  </div>
+                  <div className="space-y-2">
+                    <input
+                      type="text"
+                      value={reviewAuthor}
+                      onChange={(e) => setReviewAuthor(e.target.value)}
+                      placeholder="Seu nome"
+                      className="w-full h-8 px-2.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30"
+                    />
+                    <textarea
+                      rows={2}
+                      value={reviewMessage}
+                      onChange={(e) => setReviewMessage(e.target.value)}
+                      placeholder="Escreva um comentário ou ajuste desejado..."
+                      className="w-full px-2.5 py-1.5 text-xs bg-slate-50 border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-blue-500/30 resize-none"
+                    />
+                    {reviewError && <div className="text-[11px] text-rose-700">{reviewError}</div>}
+                    <div className="flex items-center gap-1.5">
+                      <button
+                        type="button"
+                        disabled={reviewBusy}
+                        onClick={() => void handleSubmitReview('approved')}
+                        className="flex-1 h-8 px-2 text-[11px] font-medium bg-emerald-700 hover:bg-emerald-800 disabled:opacity-50 text-white rounded-lg cursor-pointer whitespace-nowrap"
+                      >
+                        Aprovar
+                      </button>
+                      <button
+                        type="button"
+                        disabled={reviewBusy}
+                        onClick={() => void handleSubmitReview('changes_requested')}
+                        className="flex-1 h-8 px-2 text-[11px] font-medium bg-amber-700 hover:bg-amber-800 disabled:opacity-50 text-white rounded-lg cursor-pointer whitespace-nowrap"
+                      >
+                        Pedir ajuste
+                      </button>
+                      <button
+                        type="button"
+                        disabled={reviewBusy}
+                        onClick={() => void handleSubmitReview('comment')}
+                        className="flex-1 h-8 px-2 text-[11px] font-medium bg-white hover:bg-slate-50 disabled:opacity-50 text-slate-700 border border-slate-200 rounded-lg cursor-pointer whitespace-nowrap"
+                      >
+                        Comentar
+                      </button>
+                    </div>
+                  </div>
+
+                  {(() => {
+                    const list = snapshot.reviews.filter(
+                      (r) => r.funnelId === activeFunnel.id && r.nodeId === selectedNode.id,
+                    );
+                    if (list.length === 0) return null;
+                    return (
+                      <div className="space-y-2 pt-2 border-t border-slate-100">
+                        {list.map((rev) => (
+                          <div key={rev.id} className="text-xs border-b border-slate-100 pb-2 last:border-b-0">
+                            <div className="flex items-center gap-1.5 text-[11px] text-slate-500">
+                              <span className="font-medium text-slate-800">{rev.authorName}</span>
+                              <span aria-hidden="true">·</span>
+                              <span>
+                                {rev.kind === 'approved'
+                                  ? 'Aprovou'
+                                  : rev.kind === 'changes_requested'
+                                    ? 'Ajuste'
+                                    : 'Comentário'}
+                              </span>
+                            </div>
+                            {rev.message && (
+                              <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">{rev.message}</p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    );
+                  })()}
                 </div>
               )}
             </div>
