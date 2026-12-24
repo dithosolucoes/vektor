@@ -5,6 +5,7 @@ import { exportEcosystemSnapshotData, restoreEcosystemSnapshotData, type Ecosyst
 import { exportBrainItemsAndTasksSnapshot, restoreBrainItemsAndTasksSnapshot } from './brainStore.ts';
 import type { BrainItem, BrainTask } from '../shared/brainTypes.ts';
 import { logger } from './logger.ts';
+import { writeJsonAtomicSync } from './atomicJson.ts';
 
 export interface AutoBackupSummary {
   id: string;
@@ -53,9 +54,9 @@ export async function createAutoBackup(reason: 'scheduled' | 'manual' = 'manual'
   const id = `bkp-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
   const createdAt = new Date().toISOString();
   const payload: StoredAutoBackup = { id, createdAt, reason, store, brain };
-  const serialized = JSON.stringify(payload);
   const filePath = path.join(BACKUP_DIR, `${id}.json`);
-  fs.writeFileSync(filePath, serialized, 'utf8');
+  writeJsonAtomicSync(filePath, payload, false);
+  const sizeBytes = fs.statSync(filePath).size;
   lastBackupAt = createdAt;
 
   // Prune old backups
@@ -72,7 +73,7 @@ export async function createAutoBackup(reason: 'scheduled' | 'manual' = 'manual'
     id,
     createdAt,
     reason,
-    sizeBytes: Buffer.byteLength(serialized, 'utf8'),
+    sizeBytes,
     stats: {
       companies: store.companies.length,
       brands: store.brands.length,

@@ -1,3 +1,4 @@
+import { writeJsonAtomicSync } from './atomicJson.ts';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -123,10 +124,7 @@ function readStore(): MaestroStoreFile {
 }
 
 function writeStore(data: MaestroStoreFile): void {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = `${MAESTRO_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tmp, MAESTRO_FILE);
+  writeJsonAtomicSync(MAESTRO_FILE, data, true);
 }
 
 function pushProof(store: MaestroStoreFile, proof: Omit<MaestroProof, 'id' | 'createdAt'>) {

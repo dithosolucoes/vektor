@@ -52,6 +52,7 @@ import {
   AUTOMATION_CONDITION_LABELS,
   AUTOMATION_TRIGGER_LABELS,
   CATEGORY_LABELS,
+  NODE_CONFIDENCE_LABELS,
   OFFER_FALLBACK_LABELS,
   OFFER_STATUS_LABELS,
   isAutomationNodeType,
@@ -1680,38 +1681,62 @@ function MetricsFooter({
   node: FunnelNode;
   middleLabel?: string;
 }) {
+  const confidenceColor =
+    node.confidence === 'fact'
+      ? 'text-emerald-700'
+      : node.confidence === 'estimate'
+        ? 'text-blue-700'
+        : node.confidence === 'hypothesis'
+          ? 'text-amber-700'
+          : 'text-slate-500';
+
   return (
-    <div className="px-3.5 py-2 border-t border-slate-100 bg-[#FAFBFD] rounded-b-xl flex items-center justify-between text-[11px] font-mono tabular-nums">
-      <div>
-        <span className="text-slate-400 block text-[9.5px] font-sans">Qtd</span>
-        <span className="font-semibold text-slate-900">{formatNumberBR(node.metrics.visitors)}</span>
-      </div>
+    <div className="border-t border-slate-100 bg-[#FAFBFD] rounded-b-xl">
+      <div className="px-3.5 py-2 flex items-center justify-between text-[11px] font-mono tabular-nums">
+        <div>
+          <span className="text-slate-400 block text-[9.5px] font-sans">Qtd</span>
+          <span className="font-semibold text-slate-900">{formatNumberBR(node.metrics.visitors)}</span>
+        </div>
 
-      <div className="text-center">
-        <span className="text-slate-400 block text-[9.5px] font-sans">{middleLabel}</span>
-        <span className="font-semibold text-slate-700">{node.metrics.conversionRate}%</span>
-      </div>
+        <div className="text-center">
+          <span className="text-slate-400 block text-[9.5px] font-sans">{middleLabel}</span>
+          <span className="font-semibold text-slate-700">{node.metrics.conversionRate}%</span>
+        </div>
 
-      <div className="text-right">
-        <span className="text-slate-400 block text-[9.5px] font-sans">
-          {node.metrics.revenue > 0 ? 'Receita' : node.metrics.cost > 0 ? 'Custo' : 'Saída'}
-        </span>
-        <span
-          className={`font-semibold ${
-            node.metrics.revenue > 0
-              ? 'text-emerald-700'
+        <div className="text-right">
+          <span className="text-slate-400 block text-[9.5px] font-sans">
+            {node.metrics.revenue > 0 ? 'Receita' : node.metrics.cost > 0 ? 'Custo' : 'Saída'}
+          </span>
+          <span
+            className={`font-semibold ${
+              node.metrics.revenue > 0
+                ? 'text-emerald-700'
+                : node.metrics.cost > 0
+                  ? 'text-slate-800'
+                  : 'text-slate-600'
+            }`}
+          >
+            {node.metrics.revenue > 0
+              ? formatCurrencyBRL(node.metrics.revenue)
               : node.metrics.cost > 0
-                ? 'text-slate-800'
-                : 'text-slate-600'
-          }`}
-        >
-          {node.metrics.revenue > 0
-            ? formatCurrencyBRL(node.metrics.revenue)
-            : node.metrics.cost > 0
-              ? formatCurrencyBRL(node.metrics.cost)
-              : formatNumberBR(node.metrics.conversions)}
-        </span>
+                ? formatCurrencyBRL(node.metrics.cost)
+                : formatNumberBR(node.metrics.conversions)}
+          </span>
+        </div>
       </div>
+      {node.confidence && (
+        <div
+          title={node.confidenceNote || undefined}
+          className="px-3.5 pb-1.5 flex items-center justify-between gap-2 text-[10px] border-t border-slate-100/70 pt-1"
+        >
+          <span className={`font-medium ${confidenceColor}`}>
+            {NODE_CONFIDENCE_LABELS[node.confidence]}
+          </span>
+          {node.confidenceNote && (
+            <span className="text-slate-400 truncate max-w-[140px]">{node.confidenceNote}</span>
+          )}
+        </div>
+      )}
     </div>
   );
 }

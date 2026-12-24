@@ -1,3 +1,4 @@
+import { writeJsonAtomicSync } from './atomicJson.ts';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,6 +26,7 @@ interface StoredShareLinkRecord {
   showDossier: boolean;
   allowExport: boolean;
   allowComments: boolean;
+  openInExecutiveSummary?: boolean;
   passwordHash?: string;
   active: boolean;
   tokenHash: string;
@@ -139,6 +141,7 @@ function normalizeRecord(rec: Partial<StoredShareLinkRecord>): StoredShareLinkRe
     brandName: sanitizeBrandName(rec.brandName),
     brandColor: sanitizeBrandColor(rec.brandColor),
     brandLogoUrl: sanitizeLogoUrl(rec.brandLogoUrl),
+    openInExecutiveSummary: rec.openInExecutiveSummary ?? true,
     reviews: Array.isArray(rec.reviews) ? rec.reviews : [],
   };
 }
@@ -186,10 +189,7 @@ function readStore(): ShareLinksFile {
 }
 
 function writeStore(data: ShareLinksFile): void {
-  ensureDataDir();
-  const tmp = `${SHARE_LINKS_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tmp, SHARE_LINKS_FILE);
+  writeJsonAtomicSync(SHARE_LINKS_FILE, data, true);
 }
 
 function hashToken(token: string): string {
@@ -284,6 +284,7 @@ export function createShareLink(
     ...(sanitizeBrandName(input.brandName) ? { brandName: sanitizeBrandName(input.brandName) } : {}),
     ...(sanitizeBrandColor(input.brandColor) ? { brandColor: sanitizeBrandColor(input.brandColor) } : {}),
     ...(sanitizeLogoUrl(input.brandLogoUrl) ? { brandLogoUrl: sanitizeLogoUrl(input.brandLogoUrl) } : {}),
+    openInExecutiveSummary: input.openInExecutiveSummary ?? true,
     ...(createdBy ? { createdBy } : {}),
   };
   const store = readStore();
@@ -328,6 +329,9 @@ export function updateShareLink(id: string, patch: ShareLinkUpdateInput): ShareL
     ...(patch.brandName !== undefined ? { brandName: sanitizeBrandName(patch.brandName) } : {}),
     ...(patch.brandColor !== undefined ? { brandColor: sanitizeBrandColor(patch.brandColor) } : {}),
     ...(patch.brandLogoUrl !== undefined ? { brandLogoUrl: sanitizeLogoUrl(patch.brandLogoUrl) } : {}),
+    ...(patch.openInExecutiveSummary !== undefined
+      ? { openInExecutiveSummary: patch.openInExecutiveSummary }
+      : {}),
     passwordHash: nextPasswordHash,
   };
   writeStore(store);
@@ -759,6 +763,7 @@ export function buildPublicShareSnapshot(params: {
       showDossier: link.showDossier,
       allowExport: link.allowExport,
       allowComments: link.allowComments,
+      openInExecutiveSummary: link.openInExecutiveSummary ?? true,
       includeSubfunnels: link.includeSubfunnels,
       expiresAt: link.expiresAt ?? null,
       createdAt: link.createdAt,

@@ -429,6 +429,58 @@ export async function aiArchitectFunnelApi(payload: {
   return handleResponse(res);
 }
 
+export async function aiStudioStrategyApi(payload: {
+  brief: string;
+  focusMode: 'commercial' | 'infra';
+  funnelName?: string;
+  brandId?: string;
+  answers?: import('../shared/aiStudioTypes').AiStudioAnswer[];
+  previousStrategy?: import('../shared/aiStudioTypes').FunnelStrategyBlueprint;
+  adjustmentNote?: string;
+  skipQuestions?: boolean;
+}): Promise<import('../shared/aiStudioTypes').AiStudioStrategyResponse> {
+  const res = await fetch('/api/v1/ai/studio/strategy', {
+    method: 'POST',
+    headers: getWorkspaceHeaders(),
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(75000),
+  });
+  return handleResponse(res);
+}
+
+export async function aiStudioBuildApi(payload: {
+  brief: string;
+  strategy: import('../shared/aiStudioTypes').FunnelStrategyBlueprint;
+  focusMode: 'commercial' | 'infra';
+  funnelName?: string;
+  brandId?: string;
+}): Promise<import('../shared/aiStudioTypes').AiStudioBuildResponse> {
+  const res = await fetch('/api/v1/ai/studio/build', {
+    method: 'POST',
+    headers: getWorkspaceHeaders(),
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(175000),
+  });
+  return handleResponse(res);
+}
+
+export async function aiStudioRefineApi(payload: {
+  instruction: string;
+  funnelPayload: import('../shared/aiStudioTypes').AiStudioFunnelPayload;
+  strategy: import('../shared/aiStudioTypes').FunnelStrategyBlueprint;
+  focusMode: 'commercial' | 'infra';
+  brandId?: string;
+  history?: import('../shared/aiStudioTypes').AiStudioChatMessage[];
+}): Promise<import('../shared/aiStudioTypes').AiStudioRefineResponse> {
+  const res = await fetch('/api/v1/ai/studio/refine', {
+    method: 'POST',
+    headers: getWorkspaceHeaders(),
+    body: JSON.stringify(payload),
+    signal: AbortSignal.timeout(80000),
+  });
+  return handleResponse(res);
+}
+
 export interface AiPatchPreviewResult {
   patch: {
     explanation: string;

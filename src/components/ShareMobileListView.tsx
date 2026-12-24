@@ -1,5 +1,5 @@
 import { CheckCircle2, ChevronRight, GitBranch, MessageSquare } from 'lucide-react';
-import type { Funnel, FunnelNode } from '../shared/types.ts';
+import { NODE_CONFIDENCE_LABELS, type Funnel, type FunnelNode, type NodeConfidenceLevel } from '../shared/types.ts';
 import type { PublicShareAssetMeta, ShareReviewEntry } from '../shared/shareTypes.ts';
 import { getPublicShareAssetUrl } from '../lib/shareLinksApi.ts';
 import { formatMoney } from '../shared/presentationReport.ts';
@@ -16,6 +16,7 @@ interface ShareMobileListViewProps {
   onSelectNode: (nodeId: string) => void;
   onOpenSubfunnel?: (childFunnelId: string) => void;
   authorizedFunnelIds: Set<string>;
+  confidenceFilter?: 'all' | NodeConfidenceLevel;
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -39,12 +40,15 @@ export function ShareMobileListView({
   onSelectNode,
   onOpenSubfunnel,
   authorizedFunnelIds,
+  confidenceFilter = 'all',
 }: ShareMobileListViewProps) {
-  const orderedNodes = [...(funnel.nodes ?? [])].sort((a, b) => {
-    const colDiff = Math.round(a.x / 180) - Math.round(b.x / 180);
-    if (colDiff !== 0) return colDiff;
-    return a.y - b.y;
-  });
+  const orderedNodes = [...(funnel.nodes ?? [])]
+    .filter((n) => (confidenceFilter === 'all' ? true : n.confidence === confidenceFilter))
+    .sort((a, b) => {
+      const colDiff = Math.round(a.x / 180) - Math.round(b.x / 180);
+      if (colDiff !== 0) return colDiff;
+      return a.y - b.y;
+    });
 
   const renderNodeRow = (node: FunnelNode, idx: number) => {
     const isSelected = selectedNodeId === node.id;
@@ -87,8 +91,26 @@ export function ShareMobileListView({
           <div className="min-w-0 flex-1 space-y-1">
             <div className="flex items-start justify-between gap-2">
               <div className="min-w-0">
-                <div className="text-[10.5px] font-medium text-slate-500 uppercase tracking-wide">
-                  {CATEGORY_LABELS[node.category] ?? node.category}
+                <div className="flex items-center gap-1.5 text-[10.5px] font-medium text-slate-500">
+                  <span>{CATEGORY_LABELS[node.category] ?? node.category}</span>
+                  {node.confidence && (
+                    <>
+                      <span aria-hidden="true">·</span>
+                      <span
+                        className={
+                          node.confidence === 'fact'
+                            ? 'text-emerald-700 font-semibold'
+                            : node.confidence === 'estimate'
+                              ? 'text-blue-700 font-semibold'
+                              : node.confidence === 'hypothesis'
+                                ? 'text-amber-700 font-semibold'
+                                : 'text-slate-600 font-semibold'
+                        }
+                      >
+                        {NODE_CONFIDENCE_LABELS[node.confidence]}
+                      </span>
+                    </>
+                  )}
                 </div>
                 <div className="text-sm font-semibold text-slate-900 leading-snug">
                   {node.label}

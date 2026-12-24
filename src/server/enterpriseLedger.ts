@@ -1,3 +1,4 @@
+import { writeJsonAtomicSync } from './atomicJson.ts';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -270,10 +271,7 @@ function readLedger(): EnterpriseLedgerFile {
 }
 
 function writeLedger(data: EnterpriseLedgerFile): void {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = `${LEDGER_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tmp, LEDGER_FILE);
+  writeJsonAtomicSync(LEDGER_FILE, data, true);
 }
 
 function round2(n: number): number {

@@ -1,3 +1,4 @@
+import { writeJsonAtomicSync } from './atomicJson.ts';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -84,10 +85,7 @@ function readAuthStore(): AuthStoreFile {
 }
 
 function writeAuthStore(data: AuthStoreFile): void {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = `${AUTH_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2), 'utf8');
-  fs.renameSync(tmp, AUTH_FILE);
+  writeJsonAtomicSync(AUTH_FILE, data, true);
 }
 
 export function hashPassword(password: string): string {

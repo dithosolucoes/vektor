@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { BarChart3, Code2, FileArchive, Flame, GitBranch, LogOut, Network, Plus, Search, Sparkles, Zap } from 'lucide-react';
+import { BarChart3, Code2, FileArchive, FileText, Flame, GitBranch, LogOut, Network, Plus, Search, Sparkles, Zap } from 'lucide-react';
 import { AiFunnelCreatorModal } from './components/AiFunnelCreatorModal';
 import { AuthLoginScreen } from './components/AuthLoginScreen';
 import { BrainItemDrawer } from './components/BrainItemDrawer';
@@ -7,6 +7,7 @@ import { BrainWorkspacePage } from './components/BrainWorkspacePage';
 import { CompaniesPage } from './components/CompaniesPage';
 import { ControlTowerPage } from './components/ControlTowerPage';
 import { ErrorBoundary } from './components/ErrorBoundary';
+import { ExecutiveSummaryView } from './components/ExecutiveSummaryView';
 import { FunnelCanvas } from './components/FunnelCanvas';
 import { FunnelDashboardView } from './components/FunnelDashboardView';
 import { FunnelLibraryModal } from './components/FunnelLibraryModal';
@@ -105,7 +106,7 @@ import type {
   ValueLadderRole,
 } from './shared/types';
 
-type BuilderSubTab = 'canvas' | 'dashboard' | 'queue' | 'variations';
+type BuilderSubTab = 'summary' | 'canvas' | 'dashboard' | 'queue' | 'variations';
 
 export default function App() {
   const [section, setSection] = useState<NavSection>('builder');
@@ -1148,6 +1149,18 @@ export default function App() {
             <div className="flex items-center p-1 bg-[#18181B] rounded-lg border border-[#D4D4D8]/14 shrink-0">
               <button
                 type="button"
+                onClick={() => setBuilderSubTab('summary')}
+                className={`px-3 py-1.5 text-xs font-medium rounded-md flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
+                  builderSubTab === 'summary'
+                    ? 'bg-[#F4F4F5] text-[#09090B] font-semibold shadow-xs'
+                    : 'text-[#A1A1AA] hover:text-[#F4F4F5]'
+                }`}
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Resumo</span>
+              </button>
+              <button
+                type="button"
                 onClick={() => setBuilderSubTab('canvas')}
                 className={`px-3 py-1.5 text-xs font-medium rounded-md flex items-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap ${
                   builderSubTab === 'canvas'
@@ -1281,7 +1294,7 @@ export default function App() {
         </header>
 
         {/* Main Content Viewport (Ice Blue #EFF6FF) */}
-        <main className="flex-1 min-h-0 relative overflow-hidden pb-14 md:pb-0 bg-[#EFF6FF]">
+        <main className="flex-1 flex flex-col min-h-0 relative overflow-hidden pb-14 md:pb-0 bg-[#EFF6FF]">
           {loading ? (
             <div className="h-full flex items-center justify-center text-sm text-slate-500">
               Carregando arquitetura de funis...
@@ -1452,6 +1465,7 @@ export default function App() {
                     </div>
                   )}
                   {builderSubTab === 'canvas' && (
+                    <div className="flex-1 min-h-0 w-full">
                     <ErrorBoundary scopeLabel="o canvas do funil" compact>
                     <FunnelCanvas
                       funnel={activeFunnel}
@@ -1517,6 +1531,41 @@ export default function App() {
                       onOpenOrCreateLinkedSubfunnel={handleOpenOrCreateLinkedSubfunnel}
                     />
                     </ErrorBoundary>
+                    </div>
+                  )}
+                  {builderSubTab === 'summary' && (
+                    <div className="flex-1 min-h-0 w-full overflow-y-auto bg-[#F8FAFC]">
+                      <ExecutiveSummaryView
+                        key={activeFunnel.id}
+                        mode="workspace"
+                        rootFunnel={activeFunnel}
+                        scopeFunnels={[
+                          activeFunnel,
+                          ...funnels.filter(
+                            (f) =>
+                              f.parentFunnelId === activeFunnel.id ||
+                              activeFunnel.nodes.some((n) => n.childFunnelId === f.id),
+                          ),
+                        ]}
+                        brandName={brands.find((b) => b.id === activeFunnel.brandId)?.name}
+                        onSaveBrief={async (brief) => {
+                          await handleSaveFunnel(
+                            { ...activeFunnel, executiveBrief: brief },
+                            false,
+                          );
+                        }}
+                        onOpenMap={() => setBuilderSubTab('canvas')}
+                        onOpenList={() => setBuilderSubTab('canvas')}
+                        onJumpToNode={(funnelId) => {
+                          if (funnelId !== activeFunnel.id) {
+                            openFunnel(funnelId, 'canvas');
+                          } else {
+                            setBuilderSubTab('canvas');
+                          }
+                        }}
+                        onOpenSubfunnel={(fid) => openFunnel(fid, 'summary')}
+                      />
+                    </div>
                   )}
                   {builderSubTab === 'dashboard' && (
                     <FunnelDashboardView

@@ -1,3 +1,4 @@
+import { writeJsonAtomicSync } from './atomicJson.ts';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -46,18 +47,8 @@ function readIndex(): AssetsIndexFile {
 
 function writeIndex(index: AssetsIndexFile): void {
   ensureDirs();
-  const tmp = `${INDEX_FILE}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
-  try {
-    fs.writeFileSync(tmp, JSON.stringify(index, null, 2), 'utf8');
-    fs.renameSync(tmp, INDEX_FILE);
-  } catch (err) {
-    try {
-      if (fs.existsSync(tmp)) fs.rmSync(tmp, { force: true });
-    } catch {
-      // ignore cleanup error
-    }
-    throw err;
-  }
+  writeJsonAtomicSync(INDEX_FILE, index, true);
+
 }
 
 function stripStorageKey(entry: StoredAssetEntry): FunnelAssetRecord {

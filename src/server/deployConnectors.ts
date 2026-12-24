@@ -1,3 +1,4 @@
+import { writeJsonAtomicSync } from './atomicJson.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -35,10 +36,7 @@ function readBindings(): NodeDeployBinding[] {
 }
 
 function writeBindings(items: NodeDeployBinding[]): void {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = `${DEPLOYS_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(items, null, 2), 'utf8');
-  fs.renameSync(tmp, DEPLOYS_FILE);
+  writeJsonAtomicSync(DEPLOYS_FILE, items, true);
 }
 
 export function listNodeDeployBindings(funnelId?: string): NodeDeployBinding[] {

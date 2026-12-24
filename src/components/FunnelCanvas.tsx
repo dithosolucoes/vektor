@@ -100,6 +100,8 @@ import {
   AUTOMATION_TRIGGER_LABELS,
   CATEGORY_LABELS,
   NODE_CATALOG,
+  NODE_CONFIDENCE_DESCRIPTIONS,
+  NODE_CONFIDENCE_LABELS,
   OFFER_FALLBACK_LABELS,
   OFFER_STATUS_LABELS,
   PALETTE_SOURCE_GROUPS,
@@ -122,7 +124,8 @@ import {
   type NodeAutomationConfig,
   type NodeCategory,
   type NodeCatalogItem,
-  type NodeExecutionDossier,
+  type NodeConfidenceLevel,
+  type NodeExecutionDossier as NodeExecutionDossierType,
   type NodeOpsRules,
   type NodeSlaConfig,
   type NodeThemeConfig,
@@ -161,6 +164,13 @@ import { AssetPreviewModal } from './AssetPreviewModal';
 import { FunnelAssetsDrawer } from './FunnelAssetsDrawer';
 import { getNodeVisualMeta } from './NodeIcon';
 import { AiLiveOptimizeDrawer } from './AiLiveOptimizeDrawer';
+import { CanvasEmptyState } from './canvas/CanvasEmptyState';
+import { CanvasZoomControls } from './canvas/CanvasZoomControls';
+import { CanvasMinimap } from './canvas/CanvasMinimap';
+import { CanvasDiffModal } from './canvas/CanvasDiffModal';
+import { NodeConfidenceInspector } from './canvas/NodeConfidenceInspector';
+import { NodeMaestroInspector } from './canvas/NodeMaestroInspector';
+import { NodeExecutionDossier } from './canvas/NodeExecutionDossier';
 
 interface FunnelCanvasProps {
   funnel: Funnel;
@@ -1648,7 +1658,7 @@ ${nodeSvg}
       trafficPatch?: Partial<TrafficNodeConfig>;
       themePatch?: Partial<NodeThemeConfig>;
       opsPatch?: Partial<NodeOpsRules>;
-      dossierPatch?: Partial<NodeExecutionDossier>;
+      dossierPatch?: Partial<NodeExecutionDossierType>;
       offerPatch?: Partial<OfferStateConfig>;
       slaPatch?: Partial<NodeSlaConfig>;
       automationPatch?: Partial<NodeAutomationConfig>;
@@ -1674,7 +1684,7 @@ ${nodeSvg}
         const baseOffer: OfferStateConfig = n.offerState ?? { status: 'active' };
         const baseSla: NodeSlaConfig = n.slaConfig ?? { maxMinutes: 120, alertEnabled: false };
         const baseAutomation: NodeAutomationConfig = n.automationConfig ?? { enabled: false };
-        const baseDossier: NodeExecutionDossier = n.dossier ?? {
+        const baseDossier: NodeExecutionDossierType = n.dossier ?? {
           creatives: [],
           scripts: [],
           testHistory: [],
@@ -2903,7 +2913,7 @@ ${nodeSvg}
                           type="button"
                           disabled={isReadOnlyVariation}
                           onClick={() => insertBlockOnCanvas(blk)}
-                          className="w-full px-2.5 py-2.5 text-left flex items-start gap-2.5 cursor-pointer disabled:opacity-45"
+                          className="w-full px-2.5 py-2.5 text-left flex items-start gap-2.5 cursor-pointer select-none disabled:opacity-45"
                         >
                           <div
                             className={`w-7 h-7 rounded-lg ${meta.badgeBg} ${meta.badgeText} flex items-center justify-center shrink-0 mt-0.5`}
@@ -3504,12 +3514,16 @@ ${nodeSvg}
                       <button
                         type="button"
                         onClick={() => onOpenSubfunnelFullscreen(step.id)}
-                        className="text-[#F1F5F9] hover:text-white hover:underline font-medium cursor-pointer"
+                        title={step.name}
+                        className="max-w-[140px] truncate text-[#F1F5F9] hover:text-white hover:underline font-medium cursor-pointer"
                       >
                         {step.name}
                       </button>
                     ) : (
-                      <span className={i === fractalAncestors.length - 1 ? 'text-white font-semibold' : 'text-[#94a3b8]'}>
+                      <span
+                        title={step.name}
+                        className={`max-w-[170px] truncate ${i === fractalAncestors.length - 1 ? 'text-white font-semibold' : 'text-[#94a3b8]'}`}
+                      >
                         {step.name}
                       </span>
                     )}
@@ -3987,25 +4001,27 @@ ${nodeSvg}
                   <defs>
                     <marker
                       id="u-arrow"
-                      viewBox="0 0 10 10"
-                      refX="8"
-                      refY="5"
-                      markerWidth="6"
-                      markerHeight="6"
+                      viewBox="0 0 12 12"
+                      refX="10.4"
+                      refY="6"
+                      markerWidth="12"
+                      markerHeight="12"
+                      markerUnits="userSpaceOnUse"
                       orient="auto-start-reverse"
                     >
-                      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748B" />
+                      <path d="M 0 1.4 L 11 6 L 0 10.6 L 2.8 6 z" fill="#475569" />
                     </marker>
                     <marker
                       id="u-bridge-arrow"
-                      viewBox="0 0 10 10"
-                      refX="8"
-                      refY="5"
-                      markerWidth="7"
-                      markerHeight="7"
+                      viewBox="0 0 12 12"
+                      refX="10.4"
+                      refY="6"
+                      markerWidth="13"
+                      markerHeight="13"
+                      markerUnits="userSpaceOnUse"
                       orient="auto-start-reverse"
                     >
-                      <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#09090B" />
+                      <path d="M 0 1.4 L 11 6 L 0 10.6 L 2.8 6 z" fill="#09090B" />
                     </marker>
                   </defs>
 
@@ -4027,8 +4043,8 @@ ${nodeSvg}
                         key={ue.key}
                         d={g.pathD}
                         fill="none"
-                        stroke={matchesFilter ? '#334155' : 'rgba(100,116,139,0.22)'}
-                        strokeWidth={1.8}
+                        stroke={matchesFilter ? '#475569' : 'rgba(100,116,139,0.2)'}
+                        strokeWidth={2.2}
                         markerEnd="url(#u-arrow)"
                       />
                     );
@@ -4268,58 +4284,75 @@ ${nodeSvg}
               <defs>
                 <marker
                   id="arrow-default"
-                  viewBox="0 0 10 10"
-                  refX="8"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
+                  viewBox="0 0 12 12"
+                  refX="10.4"
+                  refY="6"
+                  markerWidth="13.5"
+                  markerHeight="13.5"
+                  markerUnits="userSpaceOnUse"
                   orient="auto-start-reverse"
                 >
-                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#64748B" />
+                  <path d="M 0 1.2 L 11.2 6 L 0 10.8 L 2.8 6 z" fill="#475569" />
+                </marker>
+                <marker
+                  id="arrow-default-flow"
+                  viewBox="0 0 12 12"
+                  refX="10.4"
+                  refY="6"
+                  markerWidth="13.5"
+                  markerHeight="13.5"
+                  markerUnits="userSpaceOnUse"
+                  orient="auto-start-reverse"
+                >
+                  <path d="M 0 1.2 L 11.2 6 L 0 10.8 L 2.8 6 z" fill="#2563EB" />
                 </marker>
                 <marker
                   id="arrow-active"
-                  viewBox="0 0 10 10"
-                  refX="8"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
+                  viewBox="0 0 12 12"
+                  refX="10.4"
+                  refY="6"
+                  markerWidth="14"
+                  markerHeight="14"
+                  markerUnits="userSpaceOnUse"
                   orient="auto-start-reverse"
                 >
-                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#09090B" />
+                  <path d="M 0 1.2 L 11.2 6 L 0 10.8 L 2.8 6 z" fill="#09090B" />
                 </marker>
                 <marker
                   id="arrow-xray-bad"
-                  viewBox="0 0 10 10"
-                  refX="8"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
+                  viewBox="0 0 12 12"
+                  refX="10.4"
+                  refY="6"
+                  markerWidth="14"
+                  markerHeight="14"
+                  markerUnits="userSpaceOnUse"
                   orient="auto-start-reverse"
                 >
-                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#e11d48" />
+                  <path d="M 0 1.2 L 11.2 6 L 0 10.8 L 2.8 6 z" fill="#DC2626" />
                 </marker>
                 <marker
                   id="arrow-xray-good"
-                  viewBox="0 0 10 10"
-                  refX="8"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
+                  viewBox="0 0 12 12"
+                  refX="10.4"
+                  refY="6"
+                  markerWidth="14"
+                  markerHeight="14"
+                  markerUnits="userSpaceOnUse"
                   orient="auto-start-reverse"
                 >
-                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#059669" />
+                  <path d="M 0 1.2 L 11.2 6 L 0 10.8 L 2.8 6 z" fill="#059669" />
                 </marker>
                 <marker
                   id="arrow-recovery"
-                  viewBox="0 0 10 10"
-                  refX="8"
-                  refY="5"
-                  markerWidth="6"
-                  markerHeight="6"
+                  viewBox="0 0 12 12"
+                  refX="10.4"
+                  refY="6"
+                  markerWidth="14"
+                  markerHeight="14"
+                  markerUnits="userSpaceOnUse"
                   orient="auto-start-reverse"
                 >
-                  <path d="M 0 1.5 L 9 5 L 0 8.5 z" fill="#d97706" />
+                  <path d="M 0 1.2 L 11.2 6 L 0 10.8 L 2.8 6 z" fill="#D97706" />
                 </marker>
               </defs>
 
@@ -4329,11 +4362,19 @@ ${nodeSvg}
                     ? (hoveredNodeId ?? (selectedNodeIds.length === 1 ? selectedNodeIds[0] : null))
                     : null;
                 const isLargeMap = displayedGraph.edges.length >= 6;
+                const allObstacleBoxes = displayedGraph.nodes.map((n) => {
+                  const sz = getNodeSize(n);
+                  return { id: n.id, x: n.x, y: n.y, width: sz.width, height: sz.height };
+                });
 
                 return displayedGraph.edges.map((edge) => {
                   const src = nodeMap.get(edge.source);
                   const dst = nodeMap.get(edge.target);
                   if (!src || !dst) return null;
+
+                  const edgeObstacles = allObstacleBoxes.filter(
+                    (b) => b.id !== edge.source && b.id !== edge.target,
+                  );
 
                   const geom = computeSmartEdgeGeometry(
                     src,
@@ -4342,6 +4383,7 @@ ${nodeSvg}
                     getNodeSize(dst),
                     edge.sourcePort,
                     edge.targetPort,
+                    edgeObstacles,
                   );
 
                   const isSelected = selectedEdgeId === edge.id;
@@ -4378,77 +4420,70 @@ ${nodeSvg}
                       ? Number((edge.conversionRate - controlEdge.conversionRate).toFixed(1))
                       : null;
 
-                  // Crisp slate lines on bright silver-ice canvas matching reference screenshot
-                  const calmDefault = isLargeMap && !activeFocusNodeId && !isSelected && !xrayMode && !leakMapMode && !leadPathResult;
-
+                  // Semantic colors stay clear & recognizable on every map size:
+                  // main flow (slate + blue pulse), positive (emerald), negative (red), recovery (amber)
                   const strokeColor = isSelected
                     ? '#09090B'
-                    : isTopLeakEdge
-                      ? '#E11D48'
+                    : isTopLeakEdge || isBottleneckEdge
+                      ? '#DC2626'
                       : isInLeadPath
                         ? '#09090B'
-                        : isBottleneckEdge
-                          ? '#e11d48'
-                          : isHealthyXray
-                            ? '#059669'
-                            : isDimmedByFocus || isDimmedBySmartFilter || isDimmedByLeadPath
-                              ? 'rgba(100,116,139,0.2)'
-                              : isConnectedToFocus
-                                ? kind === 'positive'
+                        : isHealthyXray
+                          ? '#059669'
+                          : isDimmedByFocus || isDimmedBySmartFilter || isDimmedByLeadPath
+                            ? 'rgba(100,116,139,0.22)'
+                            : xrayMode
+                              ? 'rgba(71,85,105,0.55)'
+                              : kind === 'positive'
+                                ? isConnectedToFocus
                                   ? '#059669'
-                                  : kind === 'negative'
-                                    ? '#e11d48'
-                                    : kind === 'recovery'
-                                      ? '#d97706'
-                                      : '#64748B'
-                                : calmDefault || xrayMode
-                                  ? '#64748B'
-                                  : kind === 'positive'
-                                    ? 'rgba(5,150,105,0.5)'
-                                    : kind === 'negative'
-                                      ? 'rgba(225,29,72,0.5)'
-                                      : kind === 'recovery'
-                                        ? 'rgba(217,119,6,0.5)'
-                                        : '#64748B';
+                                  : 'rgba(5,150,105,0.52)'
+                                : kind === 'negative'
+                                  ? isConnectedToFocus
+                                    ? '#DC2626'
+                                    : 'rgba(220,38,38,0.5)'
+                                  : kind === 'recovery'
+                                    ? isConnectedToFocus
+                                      ? '#D97706'
+                                      : 'rgba(217,119,6,0.52)'
+                                    : isConnectedToFocus
+                                      ? '#1E40AF'
+                                      : 'rgba(51,65,85,0.46)';
 
                   const flowColor = isSelected || isInLeadPath
                     ? '#09090B'
                     : isTopLeakEdge || isBottleneckEdge
-                      ? '#E11D48'
+                      ? '#DC2626'
                       : isHealthyXray
                         ? '#059669'
                         : kind === 'positive'
                           ? '#059669'
                           : kind === 'negative'
-                            ? '#e11d48'
+                            ? '#DC2626'
                             : kind === 'recovery'
-                              ? '#d97706'
-                              : '#64748B';
+                              ? '#D97706'
+                              : '#2563EB';
 
                   const flowAnimClass =
                     isSelected || isBottleneckEdge || isTopLeakEdge || isInLeadPath || isConnectedToFocus
                       ? 'vk-edge-flow-fast'
-                      : calmDefault
-                        ? 'vk-edge-flow-slow'
-                        : 'vk-edge-flow';
+                      : 'vk-edge-flow';
 
-                  const markerEnd = isSelected
+                  const markerEnd = isSelected || isInLeadPath
                     ? 'url(#arrow-active)'
-                    : isBottleneckEdge
+                    : isTopLeakEdge || isBottleneckEdge
                       ? 'url(#arrow-xray-bad)'
                       : isHealthyXray
                         ? 'url(#arrow-xray-good)'
-                        : isDimmedByFocus || calmDefault
+                        : isDimmedByFocus || isDimmedBySmartFilter || isDimmedByLeadPath
                           ? 'url(#arrow-default)'
-                          : isConnectedToFocus && kind === 'default'
-                            ? 'url(#arrow-active)'
-                            : kind === 'positive'
-                              ? 'url(#arrow-xray-good)'
-                              : kind === 'negative'
-                                ? 'url(#arrow-xray-bad)'
-                                : kind === 'recovery'
-                                  ? 'url(#arrow-recovery)'
-                                  : 'url(#arrow-default)';
+                          : kind === 'positive'
+                            ? 'url(#arrow-xray-good)'
+                            : kind === 'negative'
+                              ? 'url(#arrow-xray-bad)'
+                              : kind === 'recovery'
+                                ? 'url(#arrow-recovery)'
+                                : 'url(#arrow-default-flow)';
 
                   const isEdgeDimmed =
                     layerVisibility.dimmedEdgeIds.has(edge.id) ||
@@ -4472,12 +4507,19 @@ ${nodeSvg}
                     !isLargeMap ||
                     zoom >= 0.55;
 
+                  const isSolidBadge = isSelected || isTopLeakEdge || isBottleneckEdge || isInLeadPath;
+                  const badgeSeparatorClass = isSelected
+                    ? 'text-white/45'
+                    : isTopLeakEdge || isBottleneckEdge || isInLeadPath
+                      ? 'text-white/55'
+                      : 'text-slate-400';
+
                   return (
                     <g
                       key={edge.id}
                       data-edge-item="true"
                       style={{
-                        opacity: isEdgeDimmed ? 0.14 : calmDefault ? 0.85 : 1,
+                        opacity: isEdgeDimmed ? 0.14 : 1,
                       }}
                       onClick={(e) => {
                         e.stopPropagation();
@@ -4487,25 +4529,25 @@ ${nodeSvg}
                       }}
                       className="pointer-events-auto cursor-pointer group transition-opacity duration-150"
                     >
-                      <path d={geom.pathD} fill="none" stroke="transparent" strokeWidth={18} />
-                      {/* Calm solid base rail + arrowhead */}
+                      <path d={geom.pathD} fill="none" stroke="transparent" strokeWidth={20} />
+                      {/* Solid semantic base rail + crisp arrowhead */}
                       <path
                         d={geom.pathD}
                         fill="none"
                         stroke={strokeColor}
                         strokeWidth={
                           leakMapMode && leakInfo
-                            ? leakInfo.strokeWidth
-                            : isSelected || isConnectedToFocus || isInLeadPath
-                              ? 2.6
-                              : isBottleneckEdge
-                                ? 3.2
-                                : 1.7
+                            ? Math.max(2.4, leakInfo.strokeWidth)
+                            : isBottleneckEdge
+                              ? 3.6
+                              : isSelected || isConnectedToFocus || isInLeadPath
+                                ? 3.0
+                                : 2.4
                         }
                         markerEnd={markerEnd}
                         className="transition-colors group-hover:stroke-[#09090B]"
                       />
-                      {/* Animated directional flow pulse (sum of dash+gap divides evenly into 36px for seamless loop) */}
+                      {/* Always-alive directional flow pulse (dash+gap divides evenly into 36px for seamless loop) */}
                       {!isEdgeDimmed && (
                         <path
                           d={geom.pathD}
@@ -4513,15 +4555,15 @@ ${nodeSvg}
                           stroke={flowColor}
                           strokeWidth={
                             leakMapMode && leakInfo
-                              ? Math.max(2, leakInfo.strokeWidth * 0.75)
+                              ? Math.max(2.2, leakInfo.strokeWidth * 0.78)
                               : isSelected || isConnectedToFocus || isBottleneckEdge || isInLeadPath
-                                ? 2.6
-                                : 2
+                                ? 2.7
+                                : 2.2
                           }
                           strokeLinecap="round"
-                          strokeDasharray={kind === 'negative' ? '4 8' : '6 12'}
+                          strokeDasharray={kind === 'negative' ? '5 7' : '7 11'}
                           pointerEvents="none"
-                          opacity={isSelected || isConnectedToFocus || isBottleneckEdge || isTopLeakEdge || isInLeadPath ? 1 : 0.82}
+                          opacity={isSelected || isConnectedToFocus || isBottleneckEdge || isTopLeakEdge || isInLeadPath ? 1 : 0.9}
                           className={flowAnimClass}
                         />
                       )}
@@ -4573,22 +4615,20 @@ ${nodeSvg}
                                   setEditingEdgeId(edge.id);
                                   setEditingEdgeValue(String(edge.conversionRate));
                                 }}
-                                className={`pointer-events-auto px-2 py-0.5 rounded-md border text-[10.5px] font-mono tabular-nums backdrop-blur-md shadow-md flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
+                                className={`pointer-events-auto px-2 py-0.5 rounded-full border text-[10.5px] font-mono tabular-nums backdrop-blur-sm shadow-sm flex items-center gap-1 whitespace-nowrap cursor-pointer transition-colors ${
                                   isSelected
-                                    ? 'bg-white text-[#09090B] border-[#09090B] font-semibold'
+                                    ? 'bg-[#09090B] text-white border-[#09090B] font-semibold shadow-md'
                                     : isTopLeakEdge || isBottleneckEdge
-                                      ? 'bg-rose-600 text-white border-rose-500 font-semibold'
+                                      ? 'bg-rose-600 text-white border-rose-500 font-semibold shadow-md'
                                       : isInLeadPath
-                                        ? 'bg-[#09090B] text-white border-white font-semibold'
-                                        : calmDefault
-                                          ? 'bg-[#18181B]/95 text-[#F4F4F5] border-[#D4D4D8]/22 hover:border-white/[0.35]'
-                                          : kind === 'recovery'
-                                            ? 'bg-[#1e1a12]/95 text-amber-200 border-amber-400/40'
-                                            : kind === 'negative' || isLow
-                                              ? 'bg-[#211519]/95 text-rose-200 border-rose-400/40'
-                                              : kind === 'positive' || isHigh || isHealthyXray
-                                                ? 'bg-[#11201a]/95 text-emerald-200 border-emerald-400/40'
-                                                : 'bg-[#18181B]/95 text-[#F4F4F5] border-[#D4D4D8]/22 hover:border-white/[0.35]'
+                                        ? 'bg-[#09090B] text-white border-[#09090B] font-semibold shadow-md'
+                                        : kind === 'recovery'
+                                          ? 'bg-amber-50/95 text-amber-800 border-amber-300/90 hover:border-amber-500'
+                                          : kind === 'negative' || isLow
+                                            ? 'bg-rose-50/95 text-rose-700 border-rose-300/90 hover:border-rose-500'
+                                            : kind === 'positive' || isHigh || isHealthyXray
+                                              ? 'bg-emerald-50/95 text-emerald-700 border-emerald-300/90 hover:border-emerald-500'
+                                              : 'bg-white/95 text-slate-700 border-slate-300/90 hover:border-slate-500'
                                 }`}
                               >
                                 {isTopLeakEdge && leakInfo && (
@@ -4606,7 +4646,7 @@ ${nodeSvg}
                                     <span className="font-sans font-medium max-w-[116px] truncate">
                                       {cleanEdgeLabel}
                                     </span>
-                                    <span className={isSelected ? 'text-[#111318]/45' : isBottleneckEdge ? 'text-white/60' : 'text-white/25'}>
+                                    <span className={badgeSeparatorClass}>
                                       ·
                                     </span>
                                   </>
@@ -4615,7 +4655,13 @@ ${nodeSvg}
                                 {edgeRateDelta !== null && Math.abs(edgeRateDelta) > 0 && (
                                   <span
                                     className={`text-[10px] font-semibold ${
-                                      edgeRateDelta > 0 ? 'text-emerald-300' : 'text-rose-300'
+                                      isSolidBadge
+                                        ? edgeRateDelta > 0
+                                          ? 'text-emerald-300'
+                                          : 'text-rose-200'
+                                        : edgeRateDelta > 0
+                                          ? 'text-emerald-700'
+                                          : 'text-rose-700'
                                     }`}
                                   >
                                     ({edgeRateDelta > 0 ? '+' : ''}{edgeRateDelta}%)
@@ -4623,10 +4669,12 @@ ${nodeSvg}
                                 )}
                                 {edgeDisplayMode !== 'compact' && (
                                   <>
-                                    <span className={isSelected ? 'text-[#111318]/45' : isBottleneckEdge ? 'text-white/60' : 'text-white/25'}>
+                                    <span className={badgeSeparatorClass}>
                                       ·
                                     </span>
-                                    <span>{formatNumberBR(edge.volume)}</span>
+                                    <span className={isSolidBadge ? 'text-white/90' : 'text-slate-500'}>
+                                      {formatNumberBR(edge.volume)}
+                                    </span>
                                   </>
                                 )}
                               </button>
@@ -4663,9 +4711,9 @@ ${nodeSvg}
                     d={`M ${x1} ${y1} C ${x1 + dx} ${y1}, ${x2 - dx} ${y2}, ${x2} ${y2}`}
                     fill="none"
                     stroke="#2563EB"
-                    strokeWidth={2}
-                    strokeDasharray="5 4"
-                    markerEnd="url(#arrow-active)"
+                    strokeWidth={2.4}
+                    strokeDasharray="6 5"
+                    markerEnd="url(#arrow-default-flow)"
                   />
                 );
               })()}
@@ -4868,6 +4916,27 @@ ${nodeSvg}
                                   : 'border-slate-200/90 hover:border-slate-400'
                   }`}
                 >
+                  {/* Subtle top category accent bar (never clips ports/badges outside the card) */}
+                  <div
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-x-0 top-0 z-[2] h-[3px] ${
+                      node.type === 'wait_delay' ? 'rounded-t-[15px]' : 'rounded-t-[11px]'
+                    } ${
+                      isDarkSurface
+                        ? 'bg-gradient-to-r from-slate-500/80 via-blue-400/70 to-slate-500/80'
+                        : node.category === 'traffic'
+                          ? 'bg-[#2563EB]/90'
+                          : node.category === 'page'
+                            ? 'bg-[#0EA5E9]/90'
+                            : node.category === 'sales'
+                              ? 'bg-[#047857]/90'
+                              : node.type.includes('wa') || node.type.includes('whatsapp') || node.type.includes('msg_')
+                                ? 'bg-[#10B981]/90'
+                                : node.type.includes('ai') || node.type.includes('logic') || node.type.includes('router') || node.type.includes('split')
+                                  ? 'bg-[#7C3AED]/85'
+                                  : 'bg-[#475569]/75'
+                    }`}
+                  />
                   {/* Spatial Zoom Portal Entering Progress Overlay */}
                   {portalHint?.direction === 'enter' && portalHint.nodeId === node.id && (
                     <div className="pointer-events-none absolute inset-0 rounded-xl z-30 bg-[#09090B]/75 backdrop-blur-[2px] border-2 border-white flex flex-col items-center justify-center p-3 gap-2 vk-portal-active">
@@ -5181,366 +5250,57 @@ ${nodeSvg}
             )}
           </div>
 
-          {/* Empty State (Crisp white card on bright silver-ice canvas) */}
           {!showAllLayers && displayedGraph.nodes.length === 0 && (
-            <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-              <div
-                data-canvas-ui="true"
-                className="bg-white border border-slate-200 rounded-xl p-6 text-center max-w-sm shadow-lg pointer-events-auto text-slate-900"
-              >
-                {funnelAssets.length > 0 && !activeParentSubflowNode ? (
-                  <>
-                    <FolderOpen className="w-6 h-6 text-slate-700 mx-auto mb-2" />
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      {funnelAssets.length} arquivos salvos neste funil
-                    </h3>
-                    <p className="text-xs text-slate-500 mt-1">
-                      Nenhuma etapa foi desenhada ainda, mas todos os seus arquivos importados estão
-                      guardados e prontos para abrir.
-                    </p>
-                    <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                      {onOpenAiCreator && (
-                        <button
-                          type="button"
-                          onClick={onOpenAiCreator}
-                          className="px-3.5 py-2 text-xs font-semibold text-white bg-[#09090B] hover:bg-[#1e293b] rounded-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                        >
-                          <Sparkles className="w-3.5 h-3.5" />
-                          Criar com IA
-                        </button>
-                      )}
-                      <button
-                        type="button"
-                        onClick={() => {
-                          reloadFunnelAssets();
-                          setAssetsDrawerOpen(true);
-                        }}
-                        className="px-3.5 py-2 text-xs font-semibold text-slate-800 bg-white border border-slate-200 hover:bg-slate-50 rounded-lg cursor-pointer whitespace-nowrap"
-                      >
-                        Ver arquivos ({funnelAssets.length})
-                      </button>
-                      <button
-                        type="button"
-                        onClick={onOpenJsonModal}
-                        className="px-3.5 py-2 text-xs font-medium text-slate-700 bg-slate-100 border border-slate-200 hover:bg-slate-200 rounded-lg cursor-pointer whitespace-nowrap"
-                      >
-                        Construir via JSON
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <MousePointer2 className="w-6 h-6 text-slate-700 mx-auto mb-2" />
-                    <h3 className="text-sm font-semibold text-slate-900">
-                      {activeParentSubflowNode ? 'Sub-fluxo vazio' : 'Canvas pronto para construir'}
-                    </h3>
-                    <p className="text-xs text-slate-500 mt-1">
-                      {activeParentSubflowNode
-                        ? 'Arraste ou clique nos componentes da paleta à esquerda para detalhar esta etapa sem poluir o funil principal.'
-                        : 'Descreva o funil para a IA montar com layout e conexões prontas, arraste blocos da paleta ou importe um JSON.'}
-                    </p>
-                    {!activeParentSubflowNode && (
-                      <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
-                        {onOpenAiCreator && (
-                          <button
-                            type="button"
-                            onClick={onOpenAiCreator}
-                            className="px-3.5 py-2 text-xs font-semibold text-white bg-[#09090B] hover:bg-[#1e293b] rounded-lg inline-flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                          >
-                            <Sparkles className="w-3.5 h-3.5" />
-                            Criar com IA
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={onOpenJsonModal}
-                          className={`px-3.5 py-2 text-xs rounded-lg cursor-pointer whitespace-nowrap ${
-                            onOpenAiCreator
-                              ? 'font-medium text-slate-700 bg-white border border-slate-200 hover:bg-slate-50'
-                              : 'font-semibold text-white bg-[#09090B] hover:bg-[#1e293b]'
-                          }`}
-                        >
-                          Construir via JSON
-                        </button>
-                      </div>
-                    )}
-                  </>
-                )}
-              </div>
-            </div>
+            <CanvasEmptyState
+              funnelAssetsCount={funnelAssets.length}
+              hasActiveParentSubflow={Boolean(activeParentSubflowNode)}
+              onOpenAiCreator={onOpenAiCreator}
+              onOpenJsonModal={onOpenJsonModal}
+              onViewAssets={() => {
+                reloadFunnelAssets();
+                setAssetsDrawerOpen(true);
+              }}
+            />
           )}
 
-          {/* Bottom-Left Canvas Controls (Obsidian Bar matching reference) */}
-          <div
-            data-canvas-ui="true"
-            className="absolute bottom-4 left-4 z-20 flex items-center gap-1 bg-[#18181B]/95 backdrop-blur-md border border-[#CBD5E1]/25 rounded-xl p-1 shadow-2xl"
-          >
-            <button
-              type="button"
-              onClick={() => setCanvasTool('pan')}
-              title="Arrastar tela (Pan)"
-              className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
-                canvasTool === 'pan'
-                  ? 'bg-white text-[#09090B]'
-                  : 'text-[#64748B] hover:text-white hover:bg-white/[0.08]'
-              }`}
-            >
-              <Hand className="w-3.5 h-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setCanvasTool('select')}
-              title="Seleção múltipla em caixa (ou Shift+arrastar)"
-              className={`p-1.5 rounded-lg cursor-pointer transition-colors ${
-                canvasTool === 'select'
-                  ? 'bg-white text-[#09090B]'
-                  : 'text-[#64748B] hover:text-white hover:bg-white/[0.08]'
-              }`}
-            >
-              <BoxSelect className="w-3.5 h-3.5" />
-            </button>
-            <div className="h-4 w-px bg-white/[0.12] mx-0.5" />
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Number(Math.max(showAllLayers ? 0.14 : 0.2, z - 0.1).toFixed(2)))}
-              title="Diminuir zoom"
-              className="p-1.5 text-[#CBD5E1] hover:text-white hover:bg-white/[0.08] rounded cursor-pointer"
-            >
-              <Minus className="w-3.5 h-3.5" />
-            </button>
-            <span className="text-xs font-mono tabular-nums text-white px-1.5 min-w-[44px] text-center">
-              {Math.round(zoom * 100)}%
-            </span>
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Number(Math.min(1.8, z + 0.1).toFixed(2)))}
-              title="Aumentar zoom"
-              className="p-1.5 text-[#CBD5E1] hover:text-white hover:bg-white/[0.08] rounded cursor-pointer"
-            >
-              <Plus className="w-3.5 h-3.5" />
-            </button>
-            <div className="h-4 w-px bg-white/[0.12] mx-0.5" />
-            <button
-              type="button"
-              onClick={handleFitView}
-              title="Ajustar funil à tela"
-              className="px-2 py-1 text-xs font-medium text-[#CBD5E1] hover:text-white hover:bg-white/[0.08] rounded flex items-center gap-1 cursor-pointer"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-              <span>Ajustar</span>
-            </button>
-            {!showAllLayers && (
-              <button
-                type="button"
-                onClick={handleAutoOrganize}
-                title="Reorganizar layout e fases automaticamente"
-                className="px-2 py-1 text-xs font-medium text-[#D4D4D8] hover:text-white hover:bg-white/[0.08] rounded flex items-center gap-1 cursor-pointer"
-              >
-                <LayoutGrid className="w-3.5 h-3.5" />
-                <span>Alinhar</span>
-              </button>
-            )}
-            <div className="h-4 w-px bg-white/[0.12] mx-0.5" />
-            <div className="relative">
-              <button
-                type="button"
-                onClick={() => setLeadPickerOpen((v) => !v)}
-                title="Iluminar caminho de 1 lead real no funil"
-                className={`px-2 py-1 text-xs font-medium rounded flex items-center gap-1 cursor-pointer transition-colors ${
-                  spotlightLeadId
-                    ? 'bg-[#F4F4F5] text-[#09090B] font-semibold'
-                    : 'text-[#D4D4D8] hover:text-white hover:bg-white/[0.08]'
-                }`}
-              >
-                <Route className="w-3.5 h-3.5" />
-                <span>Rastro Lead</span>
-              </button>
-              {leadPickerOpen && (
-                <div
-                  className="absolute bottom-full left-0 mb-2 w-64 rounded-xl bg-[#18181B] border border-[#D4D4D8]/22 shadow-2xl p-2 z-50 space-y-1 max-h-60 overflow-y-auto"
-                  onPointerDown={(e) => e.stopPropagation()}
-                >
-                  <div className="px-2 py-1 flex items-center justify-between text-[10.5px] font-semibold text-[#A1A1AA]">
-                    <span>Rastrear lead real</span>
-                    {spotlightLeadId && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSpotlightLeadId(null);
-                          setLeadPickerOpen(false);
-                        }}
-                        className="text-rose-300 hover:underline cursor-pointer"
-                      >
-                        Limpar
-                      </button>
-                    )}
-                  </div>
-                  {(funnel.leads ?? []).length === 0 ? (
-                    <div className="px-2 py-2 text-[11px] text-[#A1A1AA]">
-                      Nenhum lead cadastrado neste funil ainda.
-                    </div>
-                  ) : (
-                    (funnel.leads ?? []).map((lead) => {
-                      const active = spotlightLeadId === lead.id;
-                      const nodeName =
-                        displayedGraph.nodes.find((n) => n.id === lead.currentNodeId)?.label ??
-                        'Etapa';
-                      return (
-                        <button
-                          key={lead.id}
-                          type="button"
-                          onClick={() => {
-                            setSpotlightLeadId(active ? null : lead.id);
-                            setLeadPickerOpen(false);
-                          }}
-                          className={`w-full px-2 py-1.5 rounded-lg text-left transition-colors cursor-pointer ${
-                            active
-                              ? 'bg-[#F4F4F5] text-[#09090B]'
-                              : 'hover:bg-[#27272A] text-[#F4F4F5]'
-                          }`}
-                        >
-                          <div className="text-[11.5px] font-semibold truncate">{lead.name}</div>
-                          <div
-                            className={`text-[10px] truncate ${
-                              active ? 'text-[#52525B]' : 'text-[#A1A1AA]'
-                            }`}
-                          >
-                            {nodeName}
-                          </div>
-                        </button>
-                      );
-                    })
-                  )}
-                </div>
-              )}
-            </div>
-          </div>
+          <CanvasZoomControls
+            canvasTool={canvasTool}
+            setCanvasTool={setCanvasTool}
+            zoom={zoom}
+            minZoom={showAllLayers ? 0.14 : 0.2}
+            onZoomChange={(next) => setZoom(Number(next.toFixed(2)))}
+            onFitView={handleFitView}
+            onAutoOrganize={handleAutoOrganize}
+            showAllLayers={showAllLayers}
+            leadPickerOpen={leadPickerOpen}
+            setLeadPickerOpen={setLeadPickerOpen}
+            spotlightLeadId={spotlightLeadId}
+            setSpotlightLeadId={setSpotlightLeadId}
+            leads={funnel.leads ?? []}
+            displayedNodes={displayedGraph.nodes}
+          />
 
-          {/* Fase 1: Interactive Corner Minimap (Obsidian frame with crisp white nodes matching reference) */}
-          {(showAllLayers ? unifiedMapData.nodes.length > 0 : displayedGraph.nodes.length > 0) && (() => {
-            const miniW = 176;
-            const miniH = 108;
-            const scale = Math.min(miniW / minimapBounds.width, miniH / minimapBounds.height);
-            const canvasRect = canvasRef.current?.getBoundingClientRect();
-            const viewW = canvasRect ? canvasRect.width / zoom : 1000;
-            const viewH = canvasRect ? canvasRect.height / zoom : 600;
-            const viewX = -pan.x / zoom;
-            const viewY = -pan.y / zoom;
-
-            const panToMinimapClientPos = (clientX: number, clientY: number) => {
-              if (!minimapRef.current || !canvasRef.current) return;
-              const mRect = minimapRef.current.getBoundingClientRect();
-              const cRect = canvasRef.current.getBoundingClientRect();
-              const worldX = minimapBounds.minX + (clientX - mRect.left) / scale;
-              const worldY = minimapBounds.minY + (clientY - mRect.top) / scale;
-              setPan({
-                x: Math.round(cRect.width / 2 - worldX * zoom),
-                y: Math.round(cRect.height / 2 - worldY * zoom),
-              });
-            };
-
-            return (
-              <div
-                ref={minimapRef}
-                data-canvas-ui="true"
-                onPointerDown={(e) => {
-                  e.stopPropagation();
-                  isDraggingMinimapRef.current = true;
-                  panToMinimapClientPos(e.clientX, e.clientY);
-                }}
-                onPointerMove={(e) => {
-                  if (!isDraggingMinimapRef.current) return;
-                  e.stopPropagation();
-                  panToMinimapClientPos(e.clientX, e.clientY);
-                }}
-                title="Minimapa interativo — clique ou arraste para navegar"
-                style={{ width: miniW, height: miniH }}
-                className="hidden md:block absolute bottom-4 right-4 z-20 bg-[#18181B]/95 backdrop-blur-md border border-[#CBD5E1]/25 rounded-xl shadow-2xl overflow-hidden cursor-crosshair"
-              >
-                {showAllLayers ? (
-                  <>
-                    {unifiedMapData.frames.map((f) => (
-                      <div
-                        key={`mm-f-${f.funnel.id}`}
-                        style={{
-                          left: (f.x - minimapBounds.minX) * scale,
-                          top: (f.y - minimapBounds.minY) * scale,
-                          width: Math.max(6, f.width * scale),
-                          height: Math.max(5, f.height * scale),
-                        }}
-                        className="absolute border border-white/25 bg-white/[0.06] pointer-events-none"
-                      />
-                    ))}
-                    {unifiedMapData.nodes.map((un) => (
-                      <div
-                        key={`mm-un-${un.key}`}
-                        style={{
-                          left: (un.x - minimapBounds.minX) * scale,
-                          top: (un.y - minimapBounds.minY) * scale,
-                          width: Math.max(3, un.width * scale),
-                          height: Math.max(2.5, un.height * scale),
-                        }}
-                        className="absolute rounded-[1px] bg-white/85 pointer-events-none"
-                      />
-                    ))}
-                  </>
-                ) : (
-                  <>
-                    {!activeParentSubflowNode &&
-                      localZones.map((z) => (
-                        <div
-                          key={`mm-z-${z.id}`}
-                          style={{
-                            left: (z.x - minimapBounds.minX) * scale,
-                            top: (z.y - minimapBounds.minY) * scale,
-                            width: Math.max(4, z.width * scale),
-                            height: Math.max(4, z.height * scale),
-                          }}
-                          className="absolute border border-dashed border-white/[0.2] bg-white/[0.04] pointer-events-none"
-                        />
-                      ))}
-                    {displayedGraph.nodes.map((n) => {
-                      const sz = getNodeSize(n);
-                      const isSel = selectedNodeIds.includes(n.id);
-                      const isDim =
-                        layerVisibility.dimmedNodeIds.has(n.id) ||
-                        Boolean(activeSmartNodeIdSet && !activeSmartNodeIdSet.has(n.id));
-                      return (
-                        <div
-                          key={`mm-n-${n.id}`}
-                          style={{
-                            left: (n.x - minimapBounds.minX) * scale,
-                            top: (n.y - minimapBounds.minY) * scale,
-                            width: Math.max(4, sz.width * scale),
-                            height: Math.max(3, sz.height * scale),
-                            opacity: isDim ? 0.2 : 1,
-                          }}
-                          className={`absolute rounded-[1.5px] pointer-events-none ${
-                            isSel
-                              ? 'bg-white'
-                              : n.category === 'traffic'
-                                ? 'bg-indigo-300/85'
-                                : n.category === 'sales'
-                                  ? 'bg-emerald-300/85'
-                                  : 'bg-slate-300/80'
-                          }`}
-                        />
-                      );
-                    })}
-                  </>
-                )}
-                <div
-                  style={{
-                    left: (viewX - minimapBounds.minX) * scale,
-                    top: (viewY - minimapBounds.minY) * scale,
-                    width: Math.max(12, viewW * scale),
-                    height: Math.max(10, viewH * scale),
-                  }}
-                  className="absolute border border-white/85 bg-white/[0.09] rounded-[3px] pointer-events-none"
-                />
-              </div>
-            );
-          })()}
+          {(showAllLayers ? unifiedMapData.nodes.length > 0 : displayedGraph.nodes.length > 0) && (
+            <CanvasMinimap
+              minimapRef={minimapRef}
+              canvasRef={canvasRef}
+              isDraggingMinimapRef={isDraggingMinimapRef}
+              minimapBounds={minimapBounds}
+              zoom={zoom}
+              pan={pan}
+              setPan={setPan}
+              showAllLayers={showAllLayers}
+              unifiedFrames={unifiedMapData.frames}
+              unifiedNodes={unifiedMapData.nodes}
+              hasActiveParentSubflow={Boolean(activeParentSubflowNode)}
+              localZones={localZones}
+              displayedNodes={displayedGraph.nodes}
+              selectedNodeIds={selectedNodeIds}
+              dimmedNodeIds={layerVisibility.dimmedNodeIds}
+              activeSmartNodeIdSet={activeSmartNodeIdSet}
+              getNodeSize={getNodeSize}
+            />
+          )}
         </div>
 
         {/* Floating Wave 2: What-If R$ Simulator */}
@@ -6204,317 +5964,15 @@ ${nodeSvg}
                   </div>
                 )}
 
-                {/* Automação Ativa (Maestro) — Configuração dos 4 Blocos Lego */}
-                {isAutomationNodeType(selectedNode.type) && (
-                  <div className="p-3 rounded-lg bg-amber-50/60 border border-amber-300/80 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="text-[11px] font-semibold text-amber-950 flex items-center gap-1.5">
-                        <Zap className="w-3.5 h-3.5 text-amber-600" />
-                        <span>Automação Ativa (Maestro)</span>
-                      </div>
-                      <label className="flex items-center gap-1.5 text-[10.5px] font-semibold cursor-pointer">
-                        <input
-                          type="checkbox"
-                          checked={Boolean(selectedNode.automationConfig?.enabled)}
-                          disabled={isReadOnlyVariation}
-                          onChange={(e) =>
-                            updateNodeById(selectedNode.id, {
-                              automationPatch: { enabled: e.target.checked },
-                            })
-                          }
-                          className="rounded border-amber-400"
-                        />
-                        <span
-                          className={
-                            selectedNode.automationConfig?.enabled
-                              ? 'text-emerald-700'
-                              : 'text-slate-600'
-                          }
-                        >
-                          {selectedNode.automationConfig?.enabled ? 'Ligado' : 'Rascunho'}
-                        </span>
-                      </label>
-                    </div>
-
-                    {selectedNode.type === 'auto_trigger' && (
-                      <div className="space-y-2">
-                        <div>
-                          <label className="block text-[10.5px] text-slate-600 mb-0.5">
-                            Quando acontecer:
-                          </label>
-                          <select
-                            value={selectedNode.automationConfig?.triggerEvent ?? 'pix_pending'}
-                            disabled={isReadOnlyVariation}
-                            onChange={(e) =>
-                              updateNodeById(selectedNode.id, {
-                                automationPatch: {
-                                  triggerEvent: e.target.value as AutomationTriggerEvent,
-                                },
-                              })
-                            }
-                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-[11px] text-slate-800"
-                          >
-                            {(Object.keys(AUTOMATION_TRIGGER_LABELS) as AutomationTriggerEvent[]).map(
-                              (ev) => (
-                                <option key={ev} value={ev}>
-                                  {AUTOMATION_TRIGGER_LABELS[ev]}
-                                </option>
-                              ),
-                            )}
-                          </select>
-                        </div>
-                        {selectedNode.automationConfig?.triggerEvent === 'conversion_below' && (
-                          <div>
-                            <label className="block text-[10.5px] text-slate-600 mb-0.5">
-                              Disparar se conversão cair abaixo de (%):
-                            </label>
-                            <input
-                              type="number"
-                              min={1}
-                              max={100}
-                              value={selectedNode.automationConfig?.thresholdPercent ?? 10}
-                              disabled={isReadOnlyVariation}
-                              onChange={(e) =>
-                                updateNodeById(selectedNode.id, {
-                                  automationPatch: {
-                                    thresholdPercent: Math.max(1, Math.min(100, Number(e.target.value) || 1)),
-                                  },
-                                })
-                              }
-                              className="w-full px-2 py-1 bg-white border border-slate-200 rounded text-[11px] font-mono text-slate-800"
-                            />
-                            <p className="text-[10px] text-amber-800 mt-1">
-                              Conecte a etapa que deseja monitorar (ex.: Checkout ou Página) antes deste gatilho.
-                            </p>
-                          </div>
-                        )}
-                        <div className="flex gap-1.5 pt-1">
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              try {
-                                const res = await evaluateFunnelAutomationApi({
-                                  funnelId: funnel.id,
-                                  triggerNodeId: selectedNode.id,
-                                  dryRun: true,
-                                });
-                                const flow = res.flows[0];
-                                setAutomationFeedback(
-                                  flow
-                                    ? `Simulação: ${flow.reason} (${flow.steps.length} etapa(s) conectadas)`
-                                    : 'Nenhuma cadeia conectada.',
-                                );
-                              } catch (err) {
-                                setAutomationFeedback(err instanceof Error ? err.message : 'Erro ao simular.');
-                              }
-                            }}
-                            className="flex-1 px-2 py-1.5 text-[10.5px] font-medium bg-white border border-amber-300 text-amber-900 rounded hover:bg-amber-100/50 cursor-pointer"
-                          >
-                            Simular Fluxo
-                          </button>
-                          <button
-                            type="button"
-                            onClick={async () => {
-                              try {
-                                const res = await evaluateFunnelAutomationApi({
-                                  funnelId: funnel.id,
-                                  triggerNodeId: selectedNode.id,
-                                  dryRun: false,
-                                });
-                                setAutomationFeedback(
-                                  res.jobsScheduled > 0
-                                    ? `${res.jobsScheduled} ação(ões) enviada(s) para o Maestro Ativo!`
-                                    : res.flows[0]?.reason || 'Nenhuma ação enfileirada.',
-                                );
-                              } catch (err) {
-                                setAutomationFeedback(err instanceof Error ? err.message : 'Erro ao disparar.');
-                              }
-                            }}
-                            className="flex-1 px-2 py-1.5 text-[10.5px] font-semibold bg-amber-600 text-white rounded hover:bg-amber-700 cursor-pointer"
-                          >
-                            Testar no Maestro
-                          </button>
-                        </div>
-                        {automationFeedback && (
-                          <div className="text-[10.5px] text-amber-950 bg-white/90 border border-amber-200 rounded px-2 py-1.5">
-                            {automationFeedback}
-                          </div>
-                        )}
-                        <p className="text-[10px] text-slate-500">
-                          Salve o funil antes de testar se acabou de mudar a chave ou as setas.
-                        </p>
-                      </div>
-                    )}
-
-                    {selectedNode.type === 'auto_wait' && (
-                      <div className="space-y-2">
-                        <label className="block text-[10.5px] text-slate-600">
-                          Tempo de espera (minutos):
-                        </label>
-                        <div className="flex flex-wrap gap-1">
-                          {[
-                            { label: '15m', m: 15 },
-                            { label: '1h', m: 60 },
-                            { label: '2h', m: 120 },
-                            { label: '24h', m: 1440 },
-                            { label: '7d', m: 10080 },
-                          ].map((p) => (
-                            <button
-                              key={p.label}
-                              type="button"
-                              disabled={isReadOnlyVariation}
-                              onClick={() =>
-                                updateNodeById(selectedNode.id, {
-                                  automationPatch: { waitMinutes: p.m },
-                                })
-                              }
-                              className={`px-2 py-1 text-[10.5px] font-mono rounded border cursor-pointer ${
-                                (selectedNode.automationConfig?.waitMinutes ?? 15) === p.m
-                                  ? 'bg-sky-600 text-white border-sky-600'
-                                  : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
-                              }`}
-                            >
-                              {p.label}
-                            </button>
-                          ))}
-                        </div>
-                        <input
-                          type="number"
-                          min={0}
-                          max={43200}
-                          value={selectedNode.automationConfig?.waitMinutes ?? 15}
-                          disabled={isReadOnlyVariation}
-                          onChange={(e) =>
-                            updateNodeById(selectedNode.id, {
-                              automationPatch: { waitMinutes: Math.max(0, Number(e.target.value) || 0) },
-                            })
-                          }
-                          className="w-full px-2 py-1 bg-white border border-slate-200 rounded text-[11px] font-mono text-slate-800"
-                        />
-                      </div>
-                    )}
-
-                    {selectedNode.type === 'auto_condition' && (
-                      <div>
-                        <label className="block text-[10.5px] text-slate-600 mb-0.5">
-                          Checar antes de continuar:
-                        </label>
-                        <select
-                          value={selectedNode.automationConfig?.conditionKind ?? 'not_paid'}
-                          disabled={isReadOnlyVariation}
-                          onChange={(e) =>
-                            updateNodeById(selectedNode.id, {
-                              automationPatch: {
-                                conditionKind: e.target.value as AutomationConditionKind,
-                              },
-                            })
-                          }
-                          className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-[11px] text-slate-800"
-                        >
-                          {(Object.keys(AUTOMATION_CONDITION_LABELS) as AutomationConditionKind[]).map(
-                            (ck) => (
-                              <option key={ck} value={ck}>
-                                {AUTOMATION_CONDITION_LABELS[ck]}
-                              </option>
-                            ),
-                          )}
-                        </select>
-                      </div>
-                    )}
-
-                    {selectedNode.type === 'auto_action' && (
-                      <div className="space-y-2">
-                        <div>
-                          <label className="block text-[10.5px] text-slate-600 mb-0.5">
-                            Ação a executar:
-                          </label>
-                          <select
-                            value={selectedNode.automationConfig?.actionKind ?? 'whatsapp_message'}
-                            disabled={isReadOnlyVariation}
-                            onChange={(e) =>
-                              updateNodeById(selectedNode.id, {
-                                automationPatch: {
-                                  actionKind: e.target.value as AutomationActionKind,
-                                },
-                              })
-                            }
-                            className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-[11px] text-slate-800"
-                          >
-                            {(Object.keys(AUTOMATION_ACTION_LABELS) as AutomationActionKind[]).map(
-                              (ak) => (
-                                <option key={ak} value={ak}>
-                                  {AUTOMATION_ACTION_LABELS[ak]}
-                                </option>
-                              ),
-                            )}
-                          </select>
-                        </div>
-                        {selectedNode.automationConfig?.actionKind === 'webhook_post' ? (
-                          <div>
-                            <label className="block text-[10.5px] text-slate-600 mb-0.5">
-                              URL n8n / Make / API:
-                            </label>
-                            <input
-                              type="url"
-                              placeholder="https://hook.make.com/..."
-                              value={selectedNode.automationConfig?.webhookUrl ?? ''}
-                              disabled={isReadOnlyVariation}
-                              onChange={(e) =>
-                                updateNodeById(selectedNode.id, {
-                                  automationPatch: { webhookUrl: e.target.value },
-                                })
-                              }
-                              className="w-full px-2 py-1 bg-white border border-slate-200 rounded text-[11px] font-mono text-slate-800"
-                            />
-                          </div>
-                        ) : selectedNode.automationConfig?.actionKind === 'advance_lead' ? (
-                          <div>
-                            <label className="block text-[10.5px] text-slate-600 mb-0.5">
-                              Mover lead para etapa:
-                            </label>
-                            <select
-                              value={selectedNode.automationConfig?.targetNodeId ?? ''}
-                              disabled={isReadOnlyVariation}
-                              onChange={(e) =>
-                                updateNodeById(selectedNode.id, {
-                                  automationPatch: { targetNodeId: e.target.value },
-                                })
-                              }
-                              className="w-full px-2 py-1.5 bg-white border border-slate-200 rounded text-[11px] text-slate-800"
-                            >
-                              <option value="">Selecione...</option>
-                              {workingNodes
-                                .filter((wn) => wn.id !== selectedNode.id && !isAutomationNodeType(wn.type))
-                                .map((wn) => (
-                                  <option key={wn.id} value={wn.id}>
-                                    {wn.label}
-                                  </option>
-                                ))}
-                            </select>
-                          </div>
-                        ) : (
-                          <div>
-                            <label className="block text-[10.5px] text-slate-600 mb-0.5">
-                              Mensagem / texto do aviso:
-                            </label>
-                            <textarea
-                              rows={2}
-                              placeholder="Ex.: Oi! Vi que seu Pix ficou pendente..."
-                              value={selectedNode.automationConfig?.message ?? ''}
-                              disabled={isReadOnlyVariation}
-                              onChange={(e) =>
-                                updateNodeById(selectedNode.id, {
-                                  automationPatch: { message: e.target.value },
-                                })
-                              }
-                              className="w-full px-2 py-1 bg-white border border-slate-200 rounded text-[11px] text-slate-800 resize-none"
-                            />
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                )}
+                <NodeMaestroInspector
+                  funnelId={funnel.id}
+                  selectedNode={selectedNode}
+                  workingNodes={workingNodes}
+                  isReadOnlyVariation={isReadOnlyVariation}
+                  updateNodeById={updateNodeById}
+                  automationFeedback={automationFeedback}
+                  setAutomationFeedback={setAutomationFeedback}
+                />
 
                 {/* Campos específicos por domínio para os 158 nós estendidos */}
                 <NodeSpecInspectorSection
@@ -6950,6 +6408,12 @@ ${nodeSvg}
                   </>
                   )}
                 </div>
+
+                <NodeConfidenceInspector
+                  selectedNode={selectedNode}
+                  readOnly={isReadOnlyVariation}
+                  onUpdateNode={updateNodeById}
+                />
 
                 <NodeExecutionPanel
                   funnelId={funnel.id}
@@ -7427,375 +6891,13 @@ ${nodeSvg}
                   </div>
                 )}
 
-                {/* Dossiê de Execução (Criativos, Scripts, URL e Histórico de Testes) */}
-                <div className="pt-2 border-t border-slate-100 space-y-2">
-                  <button
-                    type="button"
-                    onClick={() => setDossierOpen((v) => !v)}
-                    className="w-full flex items-center justify-between text-[11px] font-semibold text-slate-800 hover:text-blue-600 cursor-pointer"
-                  >
-                    <span>
-                      Dossiê de Execução (
-                      {(selectedNode.dossier?.creatives?.length ?? 0) +
-                        (selectedNode.dossier?.scripts?.length ?? 0) +
-                        (selectedNode.dossier?.testHistory?.length ?? 0)}
-                      )
-                    </span>
-                    <span className="text-slate-400 font-normal">
-                      {dossierOpen ? 'Ocultar' : 'Abrir'}
-                    </span>
-                  </button>
-
-                  {dossierOpen && (
-                    <div className="space-y-3 p-2.5 rounded-lg bg-slate-50 border border-slate-200/80 text-[11px]">
-                      <div>
-                        <label className="block text-[10.5px] font-medium text-slate-500 mb-1">
-                          URL da Página / Criativo
-                        </label>
-                        <input
-                          type="url"
-                          disabled={isReadOnlyVariation}
-                          value={selectedNode.dossier?.pageUrl ?? ''}
-                          onChange={(e) =>
-                            updateNodeById(selectedNode.id, {
-                              dossierPatch: { pageUrl: e.target.value },
-                            })
-                          }
-                          placeholder="https://..."
-                          className="w-full px-2 py-1 bg-white border border-slate-200 rounded font-mono text-[11px]"
-                        />
-                      </div>
-
-                      {/* Criativos / Hooks */}
-                      <div className="space-y-1.5">
-                        <div className="font-semibold text-slate-700">Criativos & Hooks</div>
-                        {(selectedNode.dossier?.creatives ?? []).map((c) => (
-                          <div
-                            key={c.id}
-                            className="p-2 bg-white border border-slate-200 rounded flex items-start justify-between gap-2"
-                          >
-                            <div className="min-w-0">
-                              <div className="font-medium text-slate-900 truncate">{c.name}</div>
-                              {c.hook && <div className="text-[10.5px] text-slate-500 truncate">{c.hook}</div>}
-                            </div>
-                            {!isReadOnlyVariation && (
-                              <div className="flex items-center gap-1 shrink-0">
-                                {onOpenOrCreateLinkedSubfunnel && (() => {
-                                  const existingChildId = funnel.subfunnelLinks?.[`creative:${c.id}`];
-                                  return (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onOpenOrCreateLinkedSubfunnel(
-                                          'creative',
-                                          c.id,
-                                          c.name,
-                                          funnel.id,
-                                          existingChildId,
-                                        )
-                                      }
-                                      title={existingChildId ? 'Abrir subfunil do criativo' : 'Criar subfunil do criativo'}
-                                      className={`p-0.5 rounded cursor-pointer ${
-                                        existingChildId ? 'text-indigo-700 bg-indigo-50' : 'text-slate-400 hover:text-indigo-700'
-                                      }`}
-                                    >
-                                      <Layers className="w-3 h-3" />
-                                    </button>
-                                  );
-                                })()}
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateNodeById(selectedNode.id, {
-                                      dossierPatch: {
-                                        creatives: (selectedNode.dossier?.creatives ?? []).filter(
-                                          (x) => x.id !== c.id,
-                                        ),
-                                      },
-                                    })
-                                  }
-                                  className="text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
-                                >
-                                  <X className="w-3 h-3" />
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                        {!isReadOnlyVariation && (
-                          <div className="flex flex-col gap-1">
-                            <input
-                              type="text"
-                              value={newCreativeTitle}
-                              onChange={(e) => setNewCreativeTitle(e.target.value)}
-                              placeholder="Título do criativo..."
-                              className="px-2 py-1 bg-white border border-slate-200 rounded"
-                            />
-                            <div className="flex gap-1">
-                              <input
-                                type="text"
-                                value={newCreativeHook}
-                                onChange={(e) => setNewCreativeHook(e.target.value)}
-                                placeholder="Hook / promessa..."
-                                className="flex-1 px-2 py-1 bg-white border border-slate-200 rounded"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (!newCreativeTitle.trim()) return;
-                                  updateNodeById(selectedNode.id, {
-                                    dossierPatch: {
-                                      creatives: [
-                                        ...(selectedNode.dossier?.creatives ?? []),
-                                        {
-                                          id: `cr-${Date.now()}`,
-                                          name: newCreativeTitle.trim(),
-                                          hook: newCreativeHook.trim() || 'Sem hook definido',
-                                          format: 'video',
-                                          status: 'ativo',
-                                        },
-                                      ],
-                                      updatedAt: new Date().toISOString(),
-                                    },
-                                  });
-                                  setNewCreativeTitle('');
-                                  setNewCreativeHook('');
-                                }}
-                                className="px-2 py-1 bg-slate-900 text-white rounded cursor-pointer shrink-0"
-                              >
-                                Add
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Scripts WhatsApp / SDR */}
-                      <div className="space-y-1.5 pt-2 border-t border-slate-200/70">
-                        <div className="font-semibold text-slate-700">Scripts & Áudios</div>
-                        {(selectedNode.dossier?.scripts ?? []).map((s) => (
-                          <div
-                            key={s.id}
-                            className="p-2 bg-white border border-slate-200 rounded flex items-start justify-between gap-2"
-                          >
-                            <div className="min-w-0">
-                              <div className="font-medium text-slate-900 truncate">{s.title}</div>
-                              <div className="text-[10.5px] text-slate-500 line-clamp-2">{s.content}</div>
-                            </div>
-                            {!isReadOnlyVariation && (
-                              <div className="flex items-center gap-1 shrink-0">
-                                {onOpenOrCreateLinkedSubfunnel && (() => {
-                                  const existingChildId = funnel.subfunnelLinks?.[`script:${s.id}`];
-                                  return (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onOpenOrCreateLinkedSubfunnel(
-                                          'script',
-                                          s.id,
-                                          s.title,
-                                          funnel.id,
-                                          existingChildId,
-                                        )
-                                      }
-                                      title={existingChildId ? 'Abrir subfunil do script' : 'Criar subfunil do script'}
-                                      className={`p-0.5 rounded cursor-pointer ${
-                                        existingChildId ? 'text-indigo-700 bg-indigo-50' : 'text-slate-400 hover:text-indigo-700'
-                                      }`}
-                                    >
-                                      <Layers className="w-3 h-3" />
-                                    </button>
-                                  );
-                                })()}
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateNodeById(selectedNode.id, {
-                                      dossierPatch: {
-                                        scripts: (selectedNode.dossier?.scripts ?? []).filter(
-                                          (x) => x.id !== s.id,
-                                        ),
-                                      },
-                                    })
-                                  }
-                                  className="text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
-                                >
-                                  <X className="w-3 h-3" />
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                        {!isReadOnlyVariation && (
-                          <div className="flex flex-col gap-1">
-                            <input
-                              type="text"
-                              value={newScriptTitle}
-                              onChange={(e) => setNewScriptTitle(e.target.value)}
-                              placeholder="Título do script..."
-                              className="px-2 py-1 bg-white border border-slate-200 rounded"
-                            />
-                            <div className="flex gap-1">
-                              <input
-                                type="text"
-                                value={newScriptBody}
-                                onChange={(e) => setNewScriptBody(e.target.value)}
-                                placeholder="Texto ou resumo do áudio..."
-                                className="flex-1 px-2 py-1 bg-white border border-slate-200 rounded"
-                              />
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  if (!newScriptTitle.trim() || !newScriptBody.trim()) return;
-                                  updateNodeById(selectedNode.id, {
-                                    dossierPatch: {
-                                      scripts: [
-                                        ...(selectedNode.dossier?.scripts ?? []),
-                                        {
-                                          id: `sc-${Date.now()}`,
-                                          channel: 'whatsapp',
-                                          title: newScriptTitle.trim(),
-                                          content: newScriptBody.trim(),
-                                        },
-                                      ],
-                                    },
-                                  });
-                                  setNewScriptTitle('');
-                                  setNewScriptBody('');
-                                }}
-                                className="px-2 py-1 bg-slate-900 text-white rounded cursor-pointer shrink-0"
-                              >
-                                Add
-                              </button>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-
-                      {/* Histórico de Testes */}
-                      <div className="space-y-1.5 pt-2 border-t border-slate-200/70">
-                        <div className="font-semibold text-slate-700">Histórico de Testes</div>
-                        {(selectedNode.dossier?.testHistory ?? []).map((th) => (
-                          <div
-                            key={th.id}
-                            className="p-2 bg-white border border-slate-200 rounded flex items-start justify-between gap-2"
-                          >
-                            <div className="min-w-0">
-                              <span
-                                className={`font-semibold mr-1 ${
-                                  th.result === 'vencedor_b'
-                                    ? 'text-emerald-700'
-                                    : th.result === 'vencedor_a'
-                                      ? 'text-blue-700'
-                                      : th.result === 'empate'
-                                        ? 'text-slate-600'
-                                        : 'text-amber-700'
-                                }`}
-                              >
-                                [{th.result === 'vencedor_b' ? 'Venceu B' : th.result === 'vencedor_a' ? 'Venceu A' : th.result === 'empate' ? 'Empate' : 'Em teste'}]
-                              </span>
-                              <span className="text-slate-800">{th.hypothesis}</span>
-                            </div>
-                            {!isReadOnlyVariation && (
-                              <div className="flex items-center gap-1 shrink-0">
-                                {onOpenOrCreateLinkedSubfunnel && (() => {
-                                  const existingChildId = funnel.subfunnelLinks?.[`test:${th.id}`];
-                                  return (
-                                    <button
-                                      type="button"
-                                      onClick={() =>
-                                        onOpenOrCreateLinkedSubfunnel(
-                                          'test',
-                                          th.id,
-                                          th.hypothesis,
-                                          funnel.id,
-                                          existingChildId,
-                                        )
-                                      }
-                                      title={existingChildId ? 'Abrir subfunil do teste' : 'Criar subfunil do teste'}
-                                      className={`p-0.5 rounded cursor-pointer ${
-                                        existingChildId ? 'text-indigo-700 bg-indigo-50' : 'text-slate-400 hover:text-indigo-700'
-                                      }`}
-                                    >
-                                      <Layers className="w-3 h-3" />
-                                    </button>
-                                  );
-                                })()}
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    updateNodeById(selectedNode.id, {
-                                      dossierPatch: {
-                                        testHistory: (selectedNode.dossier?.testHistory ?? []).filter(
-                                          (x) => x.id !== th.id,
-                                        ),
-                                      },
-                                    })
-                                  }
-                                  className="text-slate-400 hover:text-rose-600 cursor-pointer shrink-0"
-                                >
-                                  <X className="w-3 h-3" />
-                                </button>
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                        {!isReadOnlyVariation && (
-                          <div className="flex gap-1">
-                            <select
-                              value={newTestResult}
-                              onChange={(e) =>
-                                setNewTestResult(
-                                  e.target.value as 'vencedor_b' | 'vencedor_a' | 'empate' | 'em_teste',
-                                )
-                              }
-                              className="px-1.5 py-1 bg-white border border-slate-200 rounded"
-                            >
-                              <option value="vencedor_b">Venceu B</option>
-                              <option value="vencedor_a">Venceu A</option>
-                              <option value="empate">Empate</option>
-                              <option value="em_teste">Em teste</option>
-                            </select>
-                            <input
-                              type="text"
-                              value={newTestHyp}
-                              onChange={(e) => setNewTestHyp(e.target.value)}
-                              placeholder="Hipótese testada..."
-                              className="flex-1 min-w-0 px-2 py-1 bg-white border border-slate-200 rounded"
-                            />
-                            <button
-                              type="button"
-                              onClick={() => {
-                                if (!newTestHyp.trim()) return;
-                                updateNodeById(selectedNode.id, {
-                                  dossierPatch: {
-                                    testHistory: [
-                                      ...(selectedNode.dossier?.testHistory ?? []),
-                                      {
-                                        id: `th-${Date.now()}`,
-                                        hypothesis: newTestHyp.trim(),
-                                        variantA: 'Controle A',
-                                        variantB: 'Variação B',
-                                        result: newTestResult,
-                                        metricDelta: 'A registrar',
-                                        decidedAt: new Date().toISOString().slice(0, 10),
-                                      },
-                                    ],
-                                    updatedAt: new Date().toISOString(),
-                                  },
-                                });
-                                setNewTestHyp('');
-                              }}
-                              className="px-2 py-1 bg-slate-900 text-white rounded cursor-pointer shrink-0"
-                            >
-                              Add
-                            </button>
-                          </div>
-                        )}
-                      </div>
-                    </div>
-                  )}
-                </div>
+                <NodeExecutionDossier
+                  funnel={funnel}
+                  selectedNode={selectedNode}
+                  isReadOnlyVariation={isReadOnlyVariation}
+                  updateNodeById={updateNodeById}
+                  onOpenOrCreateLinkedSubfunnel={onOpenOrCreateLinkedSubfunnel}
+                />
 
                 <div className="pt-2 border-t border-slate-100">
                   <div className="flex items-center justify-between text-[11px] text-slate-500 mb-2">
@@ -7957,126 +7059,44 @@ ${nodeSvg}
         )}
       </div>
 
-      {/* Draft vs. Published Diff Modal */}
       {publishModalOpen && (
-        <div className="fixed inset-0 z-50 bg-slate-900/40 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="bg-white border border-slate-200 rounded-xl shadow-xl w-full max-w-md p-5 space-y-4 text-xs">
-            <div className="flex items-start justify-between gap-2">
-              <div>
-                <h3 className="text-sm font-semibold text-slate-900">
-                  Publicar Versão ao Vivo
-                </h3>
-                <p className="text-[11px] text-slate-500 mt-0.5">
-                  {funnel.brandId ? `${brandMap.get(funnel.brandId) ?? 'Marca'} · ` : ''}
-                  {funnel.companyId ? `${companyMap.get(funnel.companyId) ?? ''} · ` : ''}
-                  Revise o que mudou antes de atualizar a versão publicada.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setPublishModalOpen(false)}
-                className="p-1 text-slate-400 hover:text-slate-700 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            {draftDiff ? (
-              <div className="p-3 rounded-lg bg-slate-50 border border-slate-200/80 space-y-1.5 font-mono tabular-nums text-[11px]">
-                <div className="font-sans font-semibold text-slate-800">
-                  {draftDiff.totalChanges === 0
-                    ? 'Nenhuma diferença em relação à versão publicada.'
-                    : `${draftDiff.totalChanges} mudança(s) detectada(s)`}
-                </div>
-                {draftDiff.addedNodes.length > 0 && (
-                  <div className="text-emerald-700">+ Nós: {draftDiff.addedNodes.join(', ')}</div>
-                )}
-                {draftDiff.removedNodes.length > 0 && (
-                  <div className="text-rose-700">- Nós: {draftDiff.removedNodes.join(', ')}</div>
-                )}
-                {draftDiff.modifiedNodes.length > 0 && (
-                  <div className="text-blue-700">~ Editados: {draftDiff.modifiedNodes.join(', ')}</div>
-                )}
-                {(draftDiff.addedEdgesCount > 0 || draftDiff.removedEdgesCount > 0) && (
-                  <div className="text-slate-600">
-                    Conexões: +{draftDiff.addedEdgesCount} / -{draftDiff.removedEdgesCount}
-                  </div>
-                )}
-              </div>
-            ) : (
-              <div className="p-3 rounded-lg bg-blue-50 border border-blue-200 text-[11px] text-blue-800">
-                Este funil ainda não possui uma versão publicada. Publicar cria o marco inicial protegido.
-              </div>
-            )}
-
-            <div>
-              <label className="block text-[11px] font-medium text-slate-600 mb-1">
-                Nota de Publicação (Opcional)
-              </label>
-              <input
-                type="text"
-                value={publishNote}
-                onChange={(e) => setPublishNote(e.target.value)}
-                placeholder="Ex.: Nova oferta de order bump e script WhatsApp"
-                className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:outline-none focus:border-blue-600"
-              />
-            </div>
-
-            <div className="flex items-center justify-between gap-2 pt-1">
-              {onDiscardDraft && funnel.publishedSnapshot ? (
-                <button
-                  type="button"
-                  disabled={publishBusy}
-                  onClick={async () => {
-                    setPublishBusy(true);
-                    try {
-                      await onDiscardDraft();
-                      setPublishModalOpen(false);
-                    } finally {
-                      setPublishBusy(false);
-                    }
-                  }}
-                  className="px-3 py-1.5 text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg font-medium cursor-pointer"
-                >
-                  Descartar Rascunho
-                </button>
-              ) : (
-                <span />
-              )}
-
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  onClick={() => setPublishModalOpen(false)}
-                  className="px-3 py-1.5 text-slate-600 border border-slate-200 rounded-lg hover:bg-slate-50 cursor-pointer"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="button"
-                  disabled={publishBusy}
-                  onClick={async () => {
-                    if (!onPublishFunnel) return;
-                    setPublishBusy(true);
-                    try {
-                      if (isDirty) {
-                        await persistChanges(localNodes, localEdges, mode, true);
-                      }
-                      await onPublishFunnel(publishNote.trim() || undefined);
-                      setPublishNote('');
-                      setPublishModalOpen(false);
-                    } finally {
-                      setPublishBusy(false);
-                    }
-                  }}
-                  className="px-3.5 py-1.5 text-white bg-emerald-600 hover:bg-emerald-700 rounded-lg font-semibold cursor-pointer"
-                >
-                  {publishBusy ? 'Publicando...' : 'Confirmar Publicação'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <CanvasDiffModal
+          brandLabel={funnel.brandId ? brandMap.get(funnel.brandId) ?? 'Marca' : undefined}
+          companyLabel={funnel.companyId ? companyMap.get(funnel.companyId) : undefined}
+          hasPublishedSnapshot={Boolean(funnel.publishedSnapshot)}
+          draftDiff={draftDiff}
+          publishNote={publishNote}
+          setPublishNote={setPublishNote}
+          publishBusy={publishBusy}
+          onClose={() => setPublishModalOpen(false)}
+          onDiscardDraft={
+            onDiscardDraft
+              ? async () => {
+                  setPublishBusy(true);
+                  try {
+                    await onDiscardDraft();
+                    setPublishModalOpen(false);
+                  } finally {
+                    setPublishBusy(false);
+                  }
+                }
+              : undefined
+          }
+          onConfirmPublish={async () => {
+            if (!onPublishFunnel) return;
+            setPublishBusy(true);
+            try {
+              if (isDirty) {
+                await persistChanges(localNodes, localEdges, mode, true);
+              }
+              await onPublishFunnel(publishNote.trim() || undefined);
+              setPublishNote('');
+              setPublishModalOpen(false);
+            } finally {
+              setPublishBusy(false);
+            }
+          }}
+        />
       )}
 
       <FunnelAssetsDrawer

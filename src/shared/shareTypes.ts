@@ -38,6 +38,7 @@ export interface ShareLinkMeta {
   brandName?: string;
   brandColor?: string;
   brandLogoUrl?: string;
+  openInExecutiveSummary?: boolean;
 }
 
 export interface ShareLinkCreateInput {
@@ -54,6 +55,7 @@ export interface ShareLinkCreateInput {
   brandName?: string;
   brandColor?: string;
   brandLogoUrl?: string;
+  openInExecutiveSummary?: boolean;
 }
 
 export interface ShareLinkUpdateInput {
@@ -71,6 +73,7 @@ export interface ShareLinkUpdateInput {
   brandName?: string | null;
   brandColor?: string | null;
   brandLogoUrl?: string | null;
+  openInExecutiveSummary?: boolean;
 }
 
 export interface ShareLinkCreateResponse {
@@ -107,6 +110,7 @@ export interface PublicShareSnapshot {
     brandName?: string;
     brandColor?: string;
     brandLogoUrl?: string;
+    openInExecutiveSummary?: boolean;
   };
   funnels: Funnel[];
   brandNamesByFunnelId: Record<string, string>;

@@ -5,7 +5,10 @@ import {
   type PresentationBlueprintReport,
   type ReportDiagramScene,
 } from '../shared/presentationReport.ts';
-import { VALUE_LADDER_ROLE_LABELS } from '../shared/types.ts';
+import {
+  FUNNEL_EXECUTIVE_STATUS_LABELS,
+  VALUE_LADDER_ROLE_LABELS,
+} from '../shared/types.ts';
 import { pluralizePt } from '../shared/brainTypes.ts';
 
 function slugify(name: string): string {
@@ -492,7 +495,152 @@ export async function exportPresentationPdf(
     doc.text(pdfText(c.helper), cx + 3, stripY + 14.8);
   });
 
-  // PAGE 2 — PORTRAIT: BLUEPRINT BLOCKS 1 TO 4 (compact balanced rhythm)
+  // Optional PAGE 2 — PORTRAIT: CAPA EXECUTIVA (Executive Brief + Confidence Breakdown)
+  const brief = report.executiveBrief;
+  const conf = report.confidenceCounts;
+  const hasConfidenceData = Boolean(
+    conf && conf.fact + conf.estimate + conf.hypothesis + conf.pending > 0,
+  );
+  const hasBriefContent = Boolean(
+    brief &&
+      (brief.headline?.trim() ||
+        brief.findings.length > 0 ||
+        brief.risks.length > 0 ||
+        brief.priorities.length > 0 ||
+        brief.missingInputs.length > 0),
+  );
+  if (hasBriefContent || hasConfidenceData || report.hasRealData === false) {
+    doc.addPage('a4', 'portrait');
+    const cPw = doc.internal.pageSize.getWidth();
+    const cMargin = 14;
+    const cW = cPw - cMargin * 2;
+    let cy = 18;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8.5);
+    doc.setTextColor(100, 116, 139);
+    const statusText = brief?.projectStatus
+      ? FUNNEL_EXECUTIVE_STATUS_LABELS[brief.projectStatus]
+      : 'Diagnostico';
+    doc.text(
+      pdfText(
+        [report.brandName, `Status: ${statusText}`, `Atualizado ${report.context.updatedAtLabel}`]
+          .filter(Boolean)
+          .join('  |  '),
+      ),
+      cMargin,
+      cy,
+    );
+    cy += 8;
+
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(18);
+    doc.setTextColor(15, 23, 42);
+    const titleLines = doc.splitTextToSize(pdfText(report.funnelName), cW) as string[];
+    doc.text(titleLines, cMargin, cy);
+    cy += titleLines.length * 7.2 + 2;
+
+    if (brief?.headline?.trim()) {
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(11);
+      doc.setTextColor(51, 65, 85);
+      const hlLines = doc.splitTextToSize(pdfText(brief.headline.trim()), cW) as string[];
+      doc.text(hlLines, cMargin, cy);
+      cy += hlLines.length * 5.2 + 4;
+    }
+
+    if (report.hasRealData === false) {
+      doc.setFillColor(248, 250, 252);
+      doc.setDrawColor(203, 213, 225);
+      doc.roundedRect(cMargin, cy, cW, 11, 2, 2, 'FD');
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.5);
+      doc.setTextColor(71, 85, 105);
+      doc.text(
+        pdfText(
+          'Modo diagnostico - aguardando dados internos. Os numeros financeiros serao exibidos assim que forem registrados.',
+        ),
+        cMargin + 4,
+        cy + 7,
+      );
+      cy += 16;
+    }
+
+    if (conf && conf.total > 0) {
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(9.5);
+      doc.setTextColor(15, 23, 42);
+      doc.text(pdfText('Grau de confianca das etapas'), cMargin, cy);
+      cy += 4;
+      const boxes = [
+        { lbl: 'Fatos', val: conf.fact, color: [5, 150, 105] as [number, number, number] },
+        { lbl: 'Estimativas', val: conf.estimate, color: [37, 99, 235] as [number, number, number] },
+        { lbl: 'Hipoteses', val: conf.hypothesis, color: [217, 119, 6] as [number, number, number] },
+        { lbl: 'Pendentes', val: conf.pending, color: [100, 116, 139] as [number, number, number] },
+      ];
+      const bGap = 3.5;
+      const bW = (cW - bGap * 3) / 4;
+      boxes.forEach((b, idx) => {
+        const bx = cMargin + idx * (bW + bGap);
+        doc.setFillColor(255, 255, 255);
+        doc.setDrawColor(226, 232, 240);
+        doc.roundedRect(bx, cy, bW, 16, 2, 2, 'FD');
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(7.6);
+        doc.setTextColor(100, 116, 139);
+        doc.text(pdfText(b.lbl), bx + 3.5, cy + 5.5);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(13);
+        doc.setTextColor(b.color[0], b.color[1], b.color[2]);
+        doc.text(String(b.val), bx + 3.5, cy + 12.2);
+      });
+      cy += 22;
+    }
+
+    const drawListSection = (title: string, items: string[], color: [number, number, number]) => {
+      if (items.length === 0) return;
+      if (cy > 250) {
+        doc.addPage('a4', 'portrait');
+        cy = 18;
+      }
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(10);
+      doc.setTextColor(15, 23, 42);
+      doc.text(pdfText(title), cMargin, cy);
+      doc.setDrawColor(226, 232, 240);
+      doc.line(cMargin, cy + 1.8, cMargin + cW, cy + 1.8);
+      cy += 6;
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(8.8);
+      items.forEach((rawItem) => {
+        const lines = doc.splitTextToSize(pdfText(`- ${rawItem}`), cW - 2) as string[];
+        if (cy + lines.length * 4.6 > 275) {
+          doc.addPage('a4', 'portrait');
+          cy = 18;
+        }
+        doc.setTextColor(color[0], color[1], color[2]);
+        doc.text(lines, cMargin + 1, cy);
+        cy += lines.length * 4.6 + 1.4;
+      });
+      cy += 4;
+    };
+
+    if (brief) {
+      drawListSection('01. O que esta comprovado', brief.findings, [51, 65, 85]);
+      drawListSection('02. Maiores gargalos e riscos', brief.risks, [51, 65, 85]);
+      drawListSection(
+        '03. Proximos passos priorizados',
+        brief.priorities.map((p) => {
+          const meta = [p.owner, p.dueDate, p.impact].filter(Boolean).join(' | ');
+          return `${p.done ? '[Concluido] ' : ''}${p.title}${meta ? ` (${meta})` : ''}`;
+        }),
+        [51, 65, 85],
+      );
+      drawListSection('04. Pendencias para confirmar / enviar', brief.missingInputs, [100, 116, 139]);
+    }
+  }
+
+  // PAGE 2/3 — PORTRAIT: BLUEPRINT BLOCKS 1 TO 4 (compact balanced rhythm)
   doc.addPage('a4', 'portrait');
   const pw2 = doc.internal.pageSize.getWidth();
   const ph2 = doc.internal.pageSize.getHeight();
@@ -1197,7 +1345,8 @@ export async function exportPresentationHtml(
       var d = r.nodeDetails[selectedId];
       titleEl.textContent = d.label;
       backBtn.style.display = 'inline-block';
-      var out = '<div class="meta-line">' + esc(d.categoryLabel) + (d.productName ? ' · ' + esc(d.productName) : '') + '</div>';
+      var out = '<div class="meta-line">' + esc(d.categoryLabel) + (d.productName ? ' · ' + esc(d.productName) : '') + (d.confidenceLabel ? ' · <b>' + esc(d.confidenceLabel) + '</b>' : '') + '</div>';
+      if (d.confidenceNote) out += '<div class="meta-line" style="color:#475569;font-style:italic">' + esc(d.confidenceNote) + '</div>';
       out += '<div class="grid2" style="margin-top:8px">' +
         '<div class="box"><div class="kpi-lbl">Volume</div><div class="kpi-val mono">' + esc(num(d.visitors)) + '</div></div>' +
         '<div class="box"><div class="kpi-lbl">Conversao</div><div class="kpi-val mono" style="color:#1D4ED8">' + esc(d.conversionRate.toFixed(1)) + '%</div></div>' +
@@ -1232,6 +1381,37 @@ export async function exportPresentationHtml(
     backBtn.style.display = 'none';
     var hCls = r.verdict.health === 'healthy' ? 'pos' : (r.verdict.health === 'attention' ? 'warn' : 'crit');
     var html = '';
+
+    // 0. Capa Executiva (quando preenchida ou com classificacoes de confianca)
+    var eb = r.executiveBrief;
+    var cf = r.confidenceCounts;
+    var hasEb = eb && (eb.headline || (eb.findings && eb.findings.length) || (eb.risks && eb.risks.length) || (eb.priorities && eb.priorities.length) || (eb.missingInputs && eb.missingInputs.length));
+    var hasCf = cf && (cf.fact + cf.estimate + cf.hypothesis + cf.pending > 0);
+    if (hasEb || hasCf || r.hasRealData === false) {
+      html += '<div class="sec"><div class="sec-title">Resumo Executivo</div><div class="box">';
+      if (eb && eb.headline) html += '<div style="font-weight:700;color:#0F172A;margin-bottom:6px">' + esc(eb.headline) + '</div>';
+      if (r.hasRealData === false) html += '<div class="meta-line" style="color:#64748B;margin-bottom:6px">Modo diagnostico — aguardando dados internos.</div>';
+      if (cf) {
+        html += '<div class="grid2 mono" style="font-size:11px;margin:6px 0">' +
+          '<div><span style="color:#047857;font-weight:700">' + cf.fact + '</span> Fatos</div>' +
+          '<div><span style="color:#1D4ED8;font-weight:700">' + cf.estimate + '</span> Estimativas</div>' +
+          '<div><span style="color:#B45309;font-weight:700">' + cf.hypothesis + '</span> Hipoteses</div>' +
+          '<div><span style="color:#475569;font-weight:700">' + cf.pending + '</span> Pendentes</div></div>';
+      }
+      if (eb && eb.findings && eb.findings.length) {
+        html += '<div style="margin-top:8px"><b style="font-size:11px">Comprovado:</b>' + eb.findings.map(function(x){ return '<div style="font-size:11px;color:#334155;margin-top:2px">- ' + esc(x) + '</div>'; }).join('') + '</div>';
+      }
+      if (eb && eb.risks && eb.risks.length) {
+        html += '<div style="margin-top:8px"><b style="font-size:11px">Riscos / gargalos:</b>' + eb.risks.map(function(x){ return '<div style="font-size:11px;color:#334155;margin-top:2px">- ' + esc(x) + '</div>'; }).join('') + '</div>';
+      }
+      if (eb && eb.priorities && eb.priorities.length) {
+        html += '<div style="margin-top:8px"><b style="font-size:11px">Proximos passos:</b>' + eb.priorities.map(function(p){ return '<div style="font-size:11px;color:#334155;margin-top:2px">- ' + (p.done ? '[OK] ' : '') + esc(p.title) + (p.owner ? ' (' + esc(p.owner) + ')' : '') + '</div>'; }).join('') + '</div>';
+      }
+      if (eb && eb.missingInputs && eb.missingInputs.length) {
+        html += '<div style="margin-top:8px"><b style="font-size:11px">Falta confirmar:</b>' + eb.missingInputs.map(function(x){ return '<div style="font-size:11px;color:#64748B;margin-top:2px">- ' + esc(x) + '</div>'; }).join('') + '</div>';
+      }
+      html += '</div></div>';
+    }
 
     // 1. Contexto & Confiabilidade
     html += '<div class="sec"><div class="sec-title">1. Contexto &amp; Confiabilidade</div><div class="box">' +

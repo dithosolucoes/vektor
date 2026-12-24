@@ -61,6 +61,7 @@ export function ShareLinkManagerModal({
   const [showDossier, setShowDossier] = useState(true);
   const [allowExport, setAllowExport] = useState(true);
   const [allowComments, setAllowComments] = useState(true);
+  const [openInExecutiveSummary, setOpenInExecutiveSummary] = useState(true);
   const [password, setPassword] = useState('');
   const [expiryValue, setExpiryValue] = useState('30');
   const [brandName, setBrandName] = useState('');
@@ -130,6 +131,7 @@ export function ShareLinkManagerModal({
         showDossier,
         allowExport,
         allowComments,
+        openInExecutiveSummary,
         ...(password.trim() ? { password: password.trim() } : {}),
         ...(brandName.trim() ? { brandName: brandName.trim() } : {}),
         ...(brandLogoUrl.trim() ? { brandLogoUrl: brandLogoUrl.trim() } : {}),
@@ -465,6 +467,14 @@ export function ShareLinkManagerModal({
                       type="checkbox"
                       checked={allowComments}
                       onChange={(e) => setAllowComments(e.target.checked)}
+                    />
+                  </label>
+                  <label className="flex items-center justify-between gap-3 cursor-pointer">
+                    <span className="text-slate-700">Abrir direto no Resumo Executivo</span>
+                    <input
+                      type="checkbox"
+                      checked={openInExecutiveSummary}
+                      onChange={(e) => setOpenInExecutiveSummary(e.target.checked)}
                     />
                   </label>
                 </div>

@@ -381,6 +381,51 @@ export interface FunnelNode {
   slaConfig?: NodeSlaConfig;
   automationConfig?: NodeAutomationConfig;
   nodeSpec?: Record<string, string | number | boolean>;
+  confidence?: NodeConfidenceLevel;
+  confidenceNote?: string;
+}
+
+export type NodeConfidenceLevel = 'fact' | 'estimate' | 'hypothesis' | 'pending';
+
+export const NODE_CONFIDENCE_LABELS: Record<NodeConfidenceLevel, string> = {
+  fact: 'Fato',
+  estimate: 'Estimativa',
+  hypothesis: 'Hipótese',
+  pending: 'Pendente',
+};
+
+export const NODE_CONFIDENCE_DESCRIPTIONS: Record<NodeConfidenceLevel, string> = {
+  fact: 'Dado ou evidência comprovada.',
+  estimate: 'Projeção ou referência calculada.',
+  hypothesis: 'Proposta aguardando validação ou OK.',
+  pending: 'Falta acesso, arquivo ou confirmação.',
+};
+
+export type FunnelExecutiveStatus = 'diagnostico' | 'em_revisao' | 'em_execucao';
+
+export const FUNNEL_EXECUTIVE_STATUS_LABELS: Record<FunnelExecutiveStatus, string> = {
+  diagnostico: 'Em diagnóstico',
+  em_revisao: 'Em aprovação',
+  em_execucao: 'Em execução',
+};
+
+export interface ExecutivePriorityItem {
+  id: string;
+  title: string;
+  owner?: string;
+  dueDate?: string;
+  impact?: string;
+  done?: boolean;
+}
+
+export interface FunnelExecutiveBrief {
+  projectStatus: FunnelExecutiveStatus;
+  headline?: string;
+  findings: string[];
+  risks: string[];
+  priorities: ExecutivePriorityItem[];
+  missingInputs: string[];
+  updatedAt: string;
 }
 
 export type OfferStatus =
@@ -833,6 +878,7 @@ export interface Funnel {
   hasUnpublishedChanges?: boolean;
   publishedAt?: string;
   publishedBy?: string;
+  executiveBrief?: FunnelExecutiveBrief;
   recentEvents?: FunnelEventRecord[];
   createdAt: string;
   updatedAt: string;

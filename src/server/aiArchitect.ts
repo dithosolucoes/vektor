@@ -20,7 +20,7 @@ import {
   type NodeTypeId,
 } from '../shared/types.ts';
 
-function getAiClient(): GoogleGenAI {
+export function getAiClient(): GoogleGenAI {
   const apiKey = process.env.GEMINI_API_KEY?.trim();
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY não configurada no ambiente do servidor. Configure em Settings > Secrets.');
@@ -93,10 +93,16 @@ export async function createInteractionWithFallback(
   ai: GoogleGenAI,
   payload: Omit<InteractionCreatePayload, 'model' | 'generation_config' | 'stream'>,
   timeoutMs = 55000,
-  options?: { maxOutputTokens?: number; hydrogenTimeoutMs?: number },
+  options?: {
+    maxOutputTokens?: number;
+    hydrogenTimeoutMs?: number;
+    thinkingLevel?: 'minimal' | 'low' | 'medium' | 'high';
+  },
 ) {
   const maxOutputTokens = options?.maxOutputTokens ?? 8192;
   const hydrogenTimeoutMs = options?.hydrogenTimeoutMs ?? Math.min(timeoutMs, 35000);
+  const thinkingLevel = options?.thinkingLevel ?? 'low';
+  const hydrogenThinking = thinkingLevel === 'minimal' ? 'low' : thinkingLevel;
   const useLiteDirectly = Date.now() < hydrogenCooldownUntil;
   if (!useLiteDirectly) {
     try {
@@ -104,7 +110,7 @@ export async function createInteractionWithFallback(
         {
           ...(payload as Record<string, unknown>),
           model: 'gemini-4-hydrogen',
-          generation_config: { thinking_level: 'low', max_output_tokens: maxOutputTokens },
+          generation_config: { thinking_level: hydrogenThinking, max_output_tokens: maxOutputTokens },
           stream: false,
         } as Extract<InteractionCreatePayload, { stream?: false }>,
         { timeout: hydrogenTimeoutMs, retries: { strategy: 'none' } } as InteractionRequestOpts,
@@ -233,7 +239,7 @@ export interface BrandAiContextInput {
   }>;
 }
 
-function formatBrandContextPrompt(ctx?: BrandAiContextInput): string {
+export function formatBrandContextPrompt(ctx?: BrandAiContextInput): string {
   if (!ctx) return '';
   const productLines =
     ctx.products.length > 0

@@ -22,12 +22,15 @@ import {
   getNodeDefaultDimensions,
 } from '../shared/funnelMath.ts';
 import { getExtendedNodeSpec } from '../shared/extendedNodeSpecs.ts';
+import { nodeMatchesConfidenceFilter } from '../shared/executiveBrief.ts';
 import { buildPresentationBlueprint, formatMoney } from '../shared/presentationReport.ts';
 import {
+  NODE_CONFIDENCE_LABELS,
   VALUE_LADDER_ROLE_LABELS,
   type Funnel,
   type FunnelAssetRecord,
   type FunnelNode,
+  type NodeConfidenceLevel,
   type ProductRecord,
 } from '../shared/types.ts';
 import type {
@@ -42,6 +45,7 @@ import {
   submitPublicShareReviewApi,
   unlockPublicShareApi,
 } from '../lib/shareLinksApi.ts';
+import { ExecutiveSummaryView } from './ExecutiveSummaryView.tsx';
 import { NodeCardBody } from './NodeCardBody.tsx';
 import { NodeCoverMediaStrip } from './NodeAssetsPanel.tsx';
 import { ShareMobileListView } from './ShareMobileListView.tsx';
@@ -115,9 +119,11 @@ export function PublicShareViewer({ token }: { token: string }) {
   const [activeFunnelId, setActiveFunnelId] = useState<string | null>(null);
   const [navStack, setNavStack] = useState<string[]>([]);
   const [selectedNodeId, setSelectedNodeId] = useState<string | null>(null);
-  const [viewMode, setViewMode] = useState<'canvas' | 'list'>(() =>
+  const [viewMode, setViewMode] = useState<'summary' | 'canvas' | 'list' | 'approvals'>(() =>
     typeof window !== 'undefined' && window.innerWidth < 768 ? 'list' : 'canvas',
   );
+  const [confidenceFilter, setConfidenceFilter] = useState<'all' | NodeConfidenceLevel>('all');
+  const initialViewAppliedRef = useRef(false);
 
   const [scale, setScale] = useState(0.72);
   const [pan, setPan] = useState({ x: 40, y: 40 });
@@ -141,6 +147,16 @@ export function PublicShareViewer({ token }: { token: string }) {
         const startId = data.share.rootFunnelId || data.funnels[0]?.id || null;
         setActiveFunnelId((prev) => prev ?? startId);
         setNavStack((prev) => (prev.length > 0 ? prev : startId ? [startId] : []));
+        if (!initialViewAppliedRef.current) {
+          initialViewAppliedRef.current = true;
+          if (data.share.openInExecutiveSummary !== false) {
+            setViewMode('summary');
+          } else {
+            setViewMode(
+              typeof window !== 'undefined' && window.innerWidth < 768 ? 'list' : 'canvas',
+            );
+          }
+        }
         document.title = `${data.share.title} — Visualização compartilhada`;
       } catch (err: unknown) {
         const e = err as { status?: number; passwordRequired?: boolean; title?: string };
@@ -298,7 +314,7 @@ export function PublicShareViewer({ token }: { token: string }) {
   }, [bounds]);
 
   useEffect(() => {
-    if (!activeFunnel) return;
+    if (!activeFunnel || viewMode !== 'canvas') return;
     const raf = requestAnimationFrame(fitToViewport);
     const timer = setTimeout(fitToViewport, 80);
     const onResize = () => fitToViewport();
@@ -308,7 +324,7 @@ export function PublicShareViewer({ token }: { token: string }) {
       clearTimeout(timer);
       window.removeEventListener('resize', onResize);
     };
-  }, [activeFunnel, selectedNodeId, fitToViewport]);
+  }, [activeFunnel, selectedNodeId, viewMode, fitToViewport]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -602,24 +618,51 @@ export function PublicShareViewer({ token }: { token: string }) {
             </select>
           )}
 
-          <button
-            type="button"
-            onClick={() => setViewMode((v) => (v === 'canvas' ? 'list' : 'canvas'))}
-            title={viewMode === 'canvas' ? 'Alternar para leitura em lista' : 'Alternar para mapa visual'}
-            className="px-2.5 py-1.5 text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 border border-slate-200 rounded-lg flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+          <nav
+            aria-label="Visualizações compartilhadas"
+            className="flex items-center p-0.5 bg-slate-100 border border-slate-200 rounded-lg shrink-0"
           >
-            {viewMode === 'canvas' ? (
-              <>
-                <List className="w-3.5 h-3.5" />
-                <span>Lista</span>
-              </>
-            ) : (
-              <>
-                <Layers className="w-3.5 h-3.5" />
-                <span>Mapa</span>
-              </>
-            )}
-          </button>
+            {(
+              [
+                { id: 'summary', label: 'Resumo' },
+                { id: 'canvas', label: 'Mapa' },
+                { id: 'list', label: 'Lista' },
+                { id: 'approvals', label: 'Aprovações' },
+              ] as const
+            ).map((tab) => {
+              const isActive = viewMode === tab.id;
+              const pendingCount =
+                tab.id === 'approvals'
+                  ? (snapshot.reviews ?? []).filter((r) => !r.resolved && r.kind !== 'approved').length
+                  : 0;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    setViewMode(tab.id);
+                    if (tab.id === 'summary' || tab.id === 'approvals') {
+                      setSelectedNodeId(null);
+                    }
+                  }}
+                  className={`px-2.5 py-1 text-xs font-medium rounded-md flex items-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors ${
+                    isActive
+                      ? 'bg-white text-slate-900 font-semibold shadow-xs'
+                      : 'text-slate-600 hover:text-slate-900'
+                  }`}
+                >
+                  {tab.id === 'canvas' && <Layers className="w-3.5 h-3.5 hidden sm:inline" />}
+                  {tab.id === 'list' && <List className="w-3.5 h-3.5 hidden sm:inline" />}
+                  <span>{tab.label}</span>
+                  {pendingCount > 0 && (
+                    <span className="font-mono text-[10.5px] font-semibold tabular-nums text-amber-700">
+                      {pendingCount}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
 
           {share.allowExport && (
             <>
@@ -687,9 +730,185 @@ export function PublicShareViewer({ token }: { token: string }) {
         </div>
       )}
 
-      {/* Main Split: Interactive Canvas OR Mobile-Friendly List + Optional Read-Only Details Drawer */}
+      {/* Confidence filter strip for Map & List views */}
+      {(viewMode === 'canvas' || viewMode === 'list') && (() => {
+        const nodes = activeFunnel.nodes ?? [];
+        const counts = {
+          all: nodes.length,
+          fact: nodes.filter((n) => n.confidence === 'fact').length,
+          estimate: nodes.filter((n) => n.confidence === 'estimate').length,
+          hypothesis: nodes.filter((n) => n.confidence === 'hypothesis').length,
+          pending: nodes.filter((n) => n.confidence === 'pending').length,
+        };
+        const hasAnyConfidence = counts.fact + counts.estimate + counts.hypothesis + counts.pending > 0;
+        if (!hasAnyConfidence && confidenceFilter === 'all') return null;
+        return (
+          <div className="h-9 shrink-0 bg-white border-b border-slate-200 px-4 sm:px-5 flex items-center gap-1 overflow-x-auto text-xs">
+            <span className="text-[11px] font-medium text-slate-400 mr-2 shrink-0">Confiança:</span>
+            {(
+              [
+                { id: 'all', label: 'Tudo', count: counts.all },
+                { id: 'fact', label: 'Fatos', count: counts.fact },
+                { id: 'estimate', label: 'Estimativas', count: counts.estimate },
+                { id: 'hypothesis', label: 'Hipóteses', count: counts.hypothesis },
+                { id: 'pending', label: 'Pendentes', count: counts.pending },
+              ] as const
+            ).map((opt) => {
+              const active = confidenceFilter === opt.id;
+              return (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setConfidenceFilter(opt.id)}
+                  className={`px-2 py-1 rounded-md text-[11.5px] whitespace-nowrap shrink-0 cursor-pointer transition-colors tabular-nums ${
+                    active
+                      ? 'bg-slate-900 text-white font-medium'
+                      : 'text-slate-600 hover:bg-slate-100'
+                  }`}
+                >
+                  {opt.label} <span className={active ? 'text-slate-300' : 'text-slate-400'}>{opt.count}</span>
+                </button>
+              );
+            })}
+          </div>
+        );
+      })()}
+
+      {/* Main Split: Summary / Approvals / List / Interactive Canvas + Optional Read-Only Details Drawer */}
       <div className="flex-1 flex min-h-0 relative overflow-hidden">
-        {viewMode === 'list' ? (
+        {viewMode === 'summary' ? (
+          <div className="flex-1 overflow-y-auto bg-[#F8FAFC]">
+            <ExecutiveSummaryView
+              mode="share"
+              rootFunnel={activeFunnel}
+              scopeFunnels={snapshot.funnels}
+              brandName={share.brandName || activeBrandName}
+              brandColor={safeBrandColor}
+              showMetrics={share.showMetrics}
+              showFinancials={share.showFinancials}
+              assetsByFunnelId={snapshot.assetsByFunnelId}
+              reviews={snapshot.reviews ?? []}
+              shareToken={token}
+              unlockToken={unlockToken}
+              onOpenMap={(filter) => {
+                if (filter) setConfidenceFilter(filter);
+                setViewMode('canvas');
+              }}
+              onOpenList={(filter) => {
+                if (filter) setConfidenceFilter(filter);
+                setViewMode('list');
+              }}
+              onOpenApprovals={() => setViewMode('approvals')}
+              onJumpToNode={(funnelId, nodeId) => {
+                if (funnelId !== activeFunnel.id && funnelsById.has(funnelId)) {
+                  setActiveFunnelId(funnelId);
+                  setNavStack((prev) => (prev.includes(funnelId) ? prev : [...prev, funnelId]));
+                }
+                setSelectedNodeId(nodeId);
+                setViewMode(
+                  typeof window !== 'undefined' && window.innerWidth < 768 ? 'list' : 'canvas',
+                );
+              }}
+              onOpenSubfunnel={(fid) => {
+                navigateToFunnel(fid, true);
+                setViewMode(
+                  typeof window !== 'undefined' && window.innerWidth < 768 ? 'list' : 'canvas',
+                );
+              }}
+            />
+          </div>
+        ) : viewMode === 'approvals' ? (
+          <div className="flex-1 overflow-y-auto bg-[#F8FAFC] px-4 sm:px-8 py-6">
+            <div className="max-w-3xl mx-auto space-y-5">
+              <div className="pb-4 border-b border-slate-200 flex items-end justify-between gap-4">
+                <div>
+                  <h1 className="text-lg font-semibold text-slate-900">Aprovações e comentários</h1>
+                  <p className="text-xs text-slate-500 mt-0.5">
+                    Histórico consolidado de revisões nos fluxos compartilhados.
+                  </p>
+                </div>
+                <span className="text-xs font-mono tabular-nums text-slate-500 shrink-0">
+                  {(snapshot.reviews ?? []).length} registro{(snapshot.reviews ?? []).length === 1 ? '' : 's'}
+                </span>
+              </div>
+
+              {(snapshot.reviews ?? []).length === 0 ? (
+                <div className="py-12 text-center border border-dashed border-slate-200 rounded-xl bg-white">
+                  <MessageSquare className="w-5 h-5 text-slate-300 mx-auto mb-2" />
+                  <p className="text-sm font-medium text-slate-700">Nenhuma revisão registrada ainda</p>
+                  <p className="text-xs text-slate-500 mt-1">
+                    Abra uma etapa no Mapa ou na Lista para aprovar, comentar ou pedir ajuste.
+                  </p>
+                </div>
+              ) : (
+                <div className="bg-white border border-slate-200 rounded-xl divide-y divide-slate-100">
+                  {(snapshot.reviews ?? []).map((rev) => {
+                    const revFunnel = funnelsById.get(rev.funnelId);
+                    const revNode = revFunnel?.nodes.find((n) => n.id === rev.nodeId);
+                    const kindLabel =
+                      rev.kind === 'approved'
+                        ? 'Aprovado'
+                        : rev.kind === 'changes_requested'
+                          ? 'Ajuste pedido'
+                          : 'Comentário';
+                    const kindTone =
+                      rev.kind === 'approved'
+                        ? 'text-emerald-700'
+                        : rev.kind === 'changes_requested'
+                          ? 'text-amber-700'
+                          : 'text-slate-600';
+                    return (
+                      <button
+                        key={rev.id}
+                        type="button"
+                        onClick={() => {
+                          if (revFunnel) {
+                            setActiveFunnelId(revFunnel.id);
+                            setNavStack((prev) =>
+                              prev.includes(revFunnel.id) ? prev : [...prev, revFunnel.id],
+                            );
+                          }
+                          setSelectedNodeId(rev.nodeId);
+                          setViewMode(
+                            typeof window !== 'undefined' && window.innerWidth < 768
+                              ? 'list'
+                              : 'canvas',
+                          );
+                        }}
+                        className="w-full text-left px-4 py-3.5 hover:bg-slate-50 flex items-start justify-between gap-4 cursor-pointer transition-colors"
+                      >
+                        <div className="min-w-0 space-y-1">
+                          <div className="flex items-center gap-2 text-xs flex-wrap">
+                            <span className={`font-semibold ${kindTone}`}>{kindLabel}</span>
+                            <span className="text-slate-300" aria-hidden="true">·</span>
+                            <span className="font-medium text-slate-900 truncate">
+                              {revNode?.label ?? 'Etapa'}
+                            </span>
+                            {revFunnel && (
+                              <>
+                                <span className="text-slate-300" aria-hidden="true">·</span>
+                                <span className="text-slate-500 truncate">{revFunnel.name}</span>
+                              </>
+                            )}
+                          </div>
+                          {rev.message && (
+                            <p className="text-xs text-slate-600 leading-relaxed">{rev.message}</p>
+                          )}
+                          <div className="text-[11px] text-slate-400">
+                            {rev.authorName}
+                            {rev.createdAt ? ` · ${new Date(rev.createdAt).toLocaleDateString('pt-BR')}` : ''}
+                            {rev.resolved ? ' · Resolvido' : ''}
+                          </div>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-slate-300 shrink-0 mt-1" />
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          </div>
+        ) : viewMode === 'list' ? (
           <ShareMobileListView
             token={token}
             unlockToken={unlockToken}
@@ -698,6 +917,7 @@ export function PublicShareViewer({ token }: { token: string }) {
             reviews={snapshot.reviews ?? []}
             showMetrics={share.showMetrics}
             showFinancials={share.showFinancials}
+            confidenceFilter={confidenceFilter}
             selectedNodeId={selectedNodeId}
             onSelectNode={(nodeId) => setSelectedNodeId(nodeId)}
             onOpenSubfunnel={(childId) => navigateToFunnel(childId, true)}
@@ -770,6 +990,10 @@ export function PublicShareViewer({ token }: { token: string }) {
                 const src = nodeMap.get(edge.source);
                 const dst = nodeMap.get(edge.target);
                 if (!src || !dst) return null;
+                const edgeMatches =
+                  confidenceFilter === 'all' ||
+                  nodeMatchesConfidenceFilter(src, confidenceFilter) ||
+                  nodeMatchesConfidenceFilter(dst, confidenceFilter);
                 const geo = computeSmartEdgeGeometry(
                   src,
                   dst,
@@ -793,6 +1017,7 @@ export function PublicShareViewer({ token }: { token: string }) {
                     d={geo.pathD}
                     fill="none"
                     stroke={stroke}
+                    strokeOpacity={edgeMatches ? 1 : 0.18}
                     strokeWidth={2.2}
                     strokeDasharray={kind === 'recovery' ? '6 5' : undefined}
                     markerEnd={`url(#share-arrow-${kind})`}
@@ -820,6 +1045,7 @@ export function PublicShareViewer({ token }: { token: string }) {
                   ? funnelsById.get(node.childFunnelId)
                   : undefined;
 
+              const matchesConfidence = nodeMatchesConfidenceFilter(node, confidenceFilter);
               return (
                 <div
                   key={node.id}
@@ -829,11 +1055,11 @@ export function PublicShareViewer({ token }: { token: string }) {
                     setSelectedNodeId(node.id);
                   }}
                   style={{ position: 'absolute', left: node.x, top: node.y, width: dim.width }}
-                  className={`rounded-xl bg-white border transition-shadow cursor-pointer ${
+                  className={`rounded-xl bg-white border transition-all cursor-pointer ${
                     isSelected
                       ? 'border-blue-600 ring-2 ring-blue-500/20 shadow-md'
                       : 'border-slate-200 hover:border-blue-400 shadow-sm'
-                  }`}
+                  } ${matchesConfidence ? 'opacity-100' : 'opacity-25 hover:opacity-80'}`}
                 >
                   <div className="pointer-events-none">
                     {coverMeta && (
@@ -1013,6 +1239,59 @@ export function PublicShareViewer({ token }: { token: string }) {
             </div>
 
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+              {selectedNode.confidence && (
+                <div className="pb-3 border-b border-slate-100">
+                  <div className="text-[11px] font-medium text-slate-500">Grau de confiança</div>
+                  <div
+                    className={`text-xs font-semibold mt-0.5 ${
+                      selectedNode.confidence === 'fact'
+                        ? 'text-emerald-700'
+                        : selectedNode.confidence === 'estimate'
+                          ? 'text-blue-700'
+                          : selectedNode.confidence === 'hypothesis'
+                            ? 'text-amber-700'
+                            : 'text-slate-600'
+                    }`}
+                  >
+                    {NODE_CONFIDENCE_LABELS[selectedNode.confidence]}
+                  </div>
+                  {selectedNode.confidenceNote && (
+                    <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+                      {selectedNode.confidenceNote}
+                    </p>
+                  )}
+                </div>
+              )}
+
+              {(() => {
+                const proofs = activeAssets.filter(
+                  (a) => a.nodeId === selectedNode.id && a.kind === 'image' && a.inlineSafe,
+                );
+                if (proofs.length === 0) return null;
+                return (
+                  <div className="pb-3 border-b border-slate-100 space-y-2">
+                    <div className="text-[11px] font-medium text-slate-500">Provas visuais</div>
+                    <div className="grid grid-cols-1 gap-2">
+                      {proofs.slice(0, 4).map((img) => (
+                        <figure key={img.id} className="space-y-1">
+                          <img
+                            src={getPublicShareAssetUrl(token, activeFunnel.id, img.id, unlockToken)}
+                            alt={img.label || selectedNode.label}
+                            className="w-full rounded-lg border border-slate-200 bg-slate-50 object-cover max-h-48"
+                            loading="lazy"
+                          />
+                          {img.label && (
+                            <figcaption className="text-[11px] text-slate-500 truncate">
+                              {img.label}
+                            </figcaption>
+                          )}
+                        </figure>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
+
               {selectedChildFunnel && (
                 <button
                   type="button"

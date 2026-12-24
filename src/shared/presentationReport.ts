@@ -15,6 +15,10 @@ import {
 } from './funnelMath.ts';
 import { collectDescendantSubfunnels } from './fractalFunnel.ts';
 import {
+  computeNodeConfidenceCounts,
+  type ExecutiveConfidenceCounts,
+} from './executiveBrief.ts';
+import {
   BRAIN_ITEM_KIND_LABELS,
   BRAIN_ITEM_STATUS_LABELS,
   BRAIN_TASK_STATUS_LABELS,
@@ -23,12 +27,15 @@ import {
   type BrainTask,
 } from './brainTypes.ts';
 import {
+  NODE_CONFIDENCE_LABELS,
   VALUE_LADDER_ROLE_LABELS,
   type BrandRecord,
   type Funnel,
   type FunnelCategory,
+  type FunnelExecutiveBrief,
   type FunnelNode,
   type NodeCategory,
+  type NodeConfidenceLevel,
   type ProductRecord,
 } from './types.ts';
 
@@ -111,6 +118,9 @@ export interface ReportNodeDetail {
   creatives: Array<{ id: string; name: string; hook: string }>;
   scripts: Array<{ id: string; title: string; content: string }>;
   testsCount: number;
+  confidence?: NodeConfidenceLevel;
+  confidenceLabel?: string;
+  confidenceNote?: string;
   brainNotes: ReportBrainNote[];
   tasks: ReportTaskSummary[];
 }
@@ -233,6 +243,11 @@ export interface PresentationBlueprintReport {
   // Read-only node dossiers + full diagram geometry for PDF/HTML exports
   nodeDetails: Record<string, ReportNodeDetail>;
   diagram: ReportDiagramScene;
+
+  // Optional executive brief & confidence summary
+  hasRealData?: boolean;
+  confidenceCounts?: ExecutiveConfidenceCounts;
+  executiveBrief?: FunnelExecutiveBrief;
 
   // Optional fractal subfunnel scope
   includeSubfunnels?: boolean;
@@ -876,12 +891,19 @@ export function buildPresentationBlueprint(params: {
         content: s.content,
       })),
       testsCount: node.dossier?.testHistory?.length ?? 0,
+      confidence: node.confidence,
+      confidenceLabel: node.confidence ? NODE_CONFIDENCE_LABELS[node.confidence] : undefined,
+      confidenceNote: node.confidenceNote,
       brainNotes: funnelBrainItems.filter((i) => i.nodeId === node.id).map(toBrainNote),
       tasks: brainTasks
         .filter((t) => t.funnelId === funnel.id && t.nodeId === node.id)
         .map(toTaskSummary),
     };
   }
+
+  const confidenceCounts = computeNodeConfidenceCounts(funnel.nodes);
+  const hasRealData =
+    kpis.totalTraffic > 0 || kpis.totalRevenue > 0 || kpis.totalCost > 0;
 
   return {
     generatedAt: new Date().toISOString(),
@@ -932,6 +954,9 @@ export function buildPresentationBlueprint(params: {
     openTasks,
     nodeDetails,
     diagram: buildDiagramScene(funnel, products),
+    hasRealData,
+    confidenceCounts,
+    executiveBrief: funnel.executiveBrief,
     ...(() => {
       const descendants =
         allFunnels.length > 0 ? collectDescendantSubfunnels(funnel, allFunnels) : [];

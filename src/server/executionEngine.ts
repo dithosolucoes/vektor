@@ -1,3 +1,4 @@
+import { writeJsonAtomicSync } from './atomicJson.ts';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -60,10 +61,7 @@ function readStore(): ExecutionStoreFile {
 }
 
 function writeStore(store: ExecutionStoreFile): void {
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = `${EXECUTION_FILE}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(store, null, 2), 'utf8');
-  fs.renameSync(tmp, EXECUTION_FILE);
+  writeJsonAtomicSync(EXECUTION_FILE, store, true);
 }
 
 function configKey(funnelId: string, nodeId: string): string {

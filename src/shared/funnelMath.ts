@@ -1151,9 +1151,17 @@ export interface SmartEdgeGeometry {
   midY: number;
 }
 
+export interface EdgeObstacleBox {
+  id?: string;
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
 /**
  * Computes optimal 4-side port coordinates & Bezier path using each node's actual width & height
- * so vertical branches and multi-sized cards connect cleanly from any of the 4 ports.
+ * so forward, vertical, diagonal, and loopback connections snap cleanly without tangling through cards.
  */
 export function computeSmartEdgeGeometry(
   src: { x: number; y: number },
@@ -1162,6 +1170,7 @@ export function computeSmartEdgeGeometry(
   dstSize: NodeDimensions,
   sourcePort?: FunnelEdge['sourcePort'],
   targetPort?: FunnelEdge['targetPort'],
+  obstacles?: EdgeObstacleBox[],
 ): SmartEdgeGeometry {
   const srcCx = src.x + srcSize.width / 2;
   const srcCy = src.y + srcSize.height / 2;
@@ -1170,20 +1179,57 @@ export function computeSmartEdgeGeometry(
 
   const dxCenters = dstCx - srcCx;
   const dyCenters = dstCy - srcCy;
+  const srcRight = src.x + srcSize.width;
+  const srcBottom = src.y + srcSize.height;
+  const dstRight = dst.x + dstSize.width;
+  const dstBottom = dst.y + dstSize.height;
 
-  // Auto-detect vertical connection when cards overlap/align horizontally
+  const horizontalOverlap = src.x < dstRight + 28 && dst.x < srcRight + 28;
+  const verticalOverlap = src.y < dstBottom + 24 && dst.y < srcBottom + 24;
   const avgWidth = (srcSize.width + dstSize.width) / 2;
-  const isVerticalBranch = Math.abs(dxCenters) < avgWidth * 0.78 && Math.abs(dyCenters) > 90;
-  const sPort =
-    sourcePort ?? (isVerticalBranch ? (dyCenters > 0 ? 'bottom' : 'top') : 'right');
-  const tPort =
-    targetPort ?? (isVerticalBranch ? (dyCenters > 0 ? 'top' : 'bottom') : 'left');
+  const avgHeight = (srcSize.height + dstSize.height) / 2;
 
-  const getPoint = (
-    node: { x: number; y: number },
-    size: NodeDimensions,
-    port: 'top' | 'right' | 'bottom' | 'left',
-  ) => {
+  type Port = 'top' | 'right' | 'bottom' | 'left';
+
+  let autoSource: Port = 'right';
+  let autoTarget: Port = 'left';
+
+  const isVerticalBranch =
+    (horizontalOverlap || Math.abs(dxCenters) < avgWidth * 0.78) && Math.abs(dyCenters) > 90;
+
+  if (isVerticalBranch) {
+    // Stacked vertically: connect bottom->top or top->bottom
+    autoSource = dyCenters >= 0 ? 'bottom' : 'top';
+    autoTarget = dyCenters >= 0 ? 'top' : 'bottom';
+  } else if (dxCenters < -40 && !verticalOverlap) {
+    // Loopback diagonally backwards: exit left or top/bottom cleanly toward target
+    if (Math.abs(dyCenters) > avgHeight * 0.9) {
+      autoSource = dyCenters > 0 ? 'bottom' : 'top';
+      autoTarget = dyCenters > 0 ? 'top' : 'bottom';
+    } else {
+      autoSource = 'left';
+      autoTarget = 'right';
+    }
+  } else if (dxCenters < -40) {
+    // Loopback roughly on same row: arc cleanly underneath so it doesn't slice through cards
+    autoSource = 'bottom';
+    autoTarget = 'bottom';
+  } else if (dxCenters >= 0 && Math.abs(dyCenters) > avgHeight * 1.45 && dxCenters < avgWidth * 1.4) {
+    // Steep diagonal forward: leave from bottom/top and enter left for smoother flow
+    autoSource = dyCenters > 0 ? 'bottom' : 'top';
+    autoTarget = 'left';
+  } else if (dxCenters >= 0) {
+    autoSource = 'right';
+    autoTarget = 'left';
+  } else {
+    autoSource = 'left';
+    autoTarget = 'right';
+  }
+
+  const sPort: Port = sourcePort ?? autoSource;
+  const tPort: Port = targetPort ?? autoTarget;
+
+  const getPoint = (node: { x: number; y: number }, size: NodeDimensions, port: Port) => {
     if (port === 'top') return { x: node.x + size.width / 2, y: node.y };
     if (port === 'bottom') return { x: node.x + size.width / 2, y: node.y + size.height };
     if (port === 'left') return { x: node.x, y: node.y + size.height / 2 };
@@ -1194,9 +1240,12 @@ export function computeSmartEdgeGeometry(
   const p2 = getPoint(dst, dstSize, tPort);
 
   const dist = Math.hypot(p2.x - p1.x, p2.y - p1.y);
-  const handle = Math.max(48, Math.min(148, dist * 0.45));
+  const isSameSideLoop = sPort === tPort && (sPort === 'bottom' || sPort === 'top');
+  const handle = isSameSideLoop
+    ? Math.max(72, Math.min(180, Math.abs(dxCenters) * 0.28 + 56))
+    : Math.max(48, Math.min(156, dist * 0.42));
 
-  const offset = (port: 'top' | 'right' | 'bottom' | 'left') => {
+  const offset = (port: Port) => {
     if (port === 'top') return { dx: 0, dy: -handle };
     if (port === 'bottom') return { dx: 0, dy: handle };
     if (port === 'left') return { dx: -handle, dy: 0 };
@@ -1205,10 +1254,50 @@ export function computeSmartEdgeGeometry(
 
   const o1 = offset(sPort);
   const o2 = offset(tPort);
-  const c1x = p1.x + o1.dx;
-  const c1y = p1.y + o1.dy;
-  const c2x = p2.x + o2.dx;
-  const c2y = p2.y + o2.dy;
+  let c1x = p1.x + o1.dx;
+  let c1y = p1.y + o1.dy;
+  let c2x = p2.x + o2.dx;
+  let c2y = p2.y + o2.dy;
+
+  // Gentle obstacle detour when a straight-ish horizontal/diagonal curve crosses another card
+  if (obstacles && obstacles.length > 0 && !isSameSideLoop) {
+    const pad = 16;
+    const hitObstacle = (x: number, y: number) =>
+      obstacles.find(
+        (b) =>
+          x > b.x - pad &&
+          x < b.x + b.width + pad &&
+          y > b.y - pad &&
+          y < b.y + b.height + pad,
+      );
+
+    let blockedBox: EdgeObstacleBox | undefined;
+    for (const t of [0.28, 0.4, 0.5, 0.6, 0.72]) {
+      const mt = 1 - t;
+      const sx =
+        mt * mt * mt * p1.x + 3 * mt * mt * t * c1x + 3 * mt * t * t * c2x + t * t * t * p2.x;
+      const sy =
+        mt * mt * mt * p1.y + 3 * mt * mt * t * c1y + 3 * mt * t * t * c2y + t * t * t * p2.y;
+      const hit = hitObstacle(sx, sy);
+      if (hit) {
+        blockedBox = hit;
+        break;
+      }
+    }
+
+    if (blockedBox) {
+      const boxCy = blockedBox.y + blockedBox.height / 2;
+      const edgeMidY = (p1.y + p2.y) / 2;
+      const goUp = edgeMidY <= boxCy;
+      const targetClearY = goUp ? blockedBox.y - 44 : blockedBox.y + blockedBox.height + 44;
+      const shiftY = targetClearY - edgeMidY;
+      // Only apply a graceful bow when detouring vertically makes sense
+      if (Math.abs(shiftY) < 280) {
+        c1y += shiftY * 0.92;
+        c2y += shiftY * 0.92;
+      }
+    }
+  }
 
   const pathD = `M ${p1.x} ${p1.y} C ${c1x} ${c1y}, ${c2x} ${c2y}, ${p2.x} ${p2.y}`;
   const midX = 0.125 * p1.x + 0.375 * c1x + 0.375 * c2x + 0.125 * p2.x;

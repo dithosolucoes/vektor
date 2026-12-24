@@ -1,3 +1,4 @@
+import { writeJsonAtomicSync } from './atomicJson.ts';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -711,9 +712,7 @@ function readBrain(): StoredBrainState {
 function writeBrain(state: StoredBrainState): void {
   ensureDirs();
   cache = state;
-  const tmp = `${BRAIN_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
-  fs.renameSync(tmp, BRAIN_FILE);
+  writeJsonAtomicSync(BRAIN_FILE, state, true);
 }
 
 export function resetBrainCacheForTests(): void {

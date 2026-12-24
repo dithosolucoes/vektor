@@ -24,48 +24,48 @@
   }
 }
 
-/* Ice Blue (#EFF6FF) canvas with soft blue dots (#BFDBFE) framed by Obsidian (#09090B) */
+/* Refined cool-slate canvas (#F1F5F9) with crisp subtle dot grid for strong white-card contrast */
 .funnel-dot-grid {
-  background-color: #EFF6FF;
-  background-image: radial-gradient(#BFDBFE 1.25px, transparent 1.25px);
+  background-color: #EEF2F7;
+  background-image: radial-gradient(#CBD5E1 1.2px, transparent 1.2px);
   background-size: 24px 24px;
 }
 
-/* Pure white (#FFFFFF) card elevation on Ice Blue canvas */
+/* Pure white (#FFFFFF) card elevation with subtle depth */
 .vk-card-elevation {
   box-shadow:
-    0 0 0 1px rgba(203, 213, 225, 0.75),
-    0 6px 16px -4px rgba(15, 23, 42, 0.08),
-    0 1px 3px rgba(15, 23, 42, 0.05);
+    0 0 0 1px rgba(148, 163, 184, 0.36),
+    0 8px 20px -6px rgba(15, 23, 42, 0.1),
+    0 2px 4px rgba(15, 23, 42, 0.05);
 }
 
 .vk-card-elevation:hover {
   box-shadow:
-    0 0 0 1px rgba(100, 116, 139, 0.55),
-    0 14px 30px -8px rgba(15, 23, 42, 0.14),
-    0 2px 6px rgba(15, 23, 42, 0.07);
+    0 0 0 1px rgba(71, 85, 105, 0.5),
+    0 16px 32px -8px rgba(15, 23, 42, 0.16),
+    0 3px 8px rgba(15, 23, 42, 0.08);
 }
 
 .vk-card-dark-elevation {
   box-shadow:
     0 0 0 1px rgba(203, 213, 225, 0.25),
-    0 8px 24px -6px rgba(9, 9, 11, 0.35);
+    0 10px 26px -6px rgba(9, 9, 11, 0.42);
 }
 
 .vk-card-dark-elevation:hover {
   box-shadow:
-    0 0 0 1px rgba(203, 213, 225, 0.45),
-    0 14px 32px -8px rgba(9, 9, 11, 0.45);
+    0 0 0 1px rgba(203, 213, 225, 0.48),
+    0 16px 34px -8px rgba(9, 9, 11, 0.52);
 }
 
 .vk-card-selected {
   box-shadow:
     0 0 0 2px #09090B,
-    0 0 0 5px rgba(9, 9, 11, 0.14),
-    0 12px 28px -6px rgba(9, 9, 11, 0.18);
+    0 0 0 5px rgba(37, 99, 235, 0.18),
+    0 14px 30px -6px rgba(15, 23, 42, 0.22);
 }
 
-/* Directional animated flow along connector paths (source -> target) */
+/* Directional animated flow along connector paths (source -> target) — always alive */
 @keyframes vk-edge-flow {
   from {
     stroke-dashoffset: 36;
@@ -76,15 +76,15 @@
 }
 
 .vk-edge-flow {
-  animation: vk-edge-flow 1.4s linear infinite;
+  animation: vk-edge-flow 1.2s linear infinite;
 }
 
 .vk-edge-flow-slow {
-  animation: vk-edge-flow 2.2s linear infinite;
+  animation: vk-edge-flow 1.6s linear infinite;
 }
 
 .vk-edge-flow-fast {
-  animation: vk-edge-flow 0.85s linear infinite;
+  animation: vk-edge-flow 0.78s linear infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {

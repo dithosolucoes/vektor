@@ -1,3 +1,4 @@
+import { writeJsonAtomicSync } from './atomicJson.ts';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -1234,7 +1235,7 @@ export async function buildEcosystemSyncPreview(input: {
   const metaPath = path.join(PLAN_DIR, `${planId}.json`);
   fs.writeFileSync(zipPath, input.zipBuffer);
   const meta: StagedPlanMeta = { plan, zipPath, assetEntries };
-  fs.writeFileSync(metaPath, JSON.stringify(meta), 'utf8');
+  writeJsonAtomicSync(metaPath, meta, false);
 
   return plan;
 }
@@ -1248,7 +1249,7 @@ async function createSafetySnapshot(label: string): Promise<EcosystemSnapshotSum
   const id = `snap-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
   const createdAt = new Date().toISOString();
   const file: StoredSnapshotFile = { id, createdAt, label, store, brain };
-  fs.writeFileSync(path.join(SNAPSHOT_DIR, `${id}.json`), JSON.stringify(file), 'utf8');
+  writeJsonAtomicSync(path.join(SNAPSHOT_DIR, `${id}.json`), file, false);
 
   // Keep only the latest MAX_SNAPSHOTS files
   const entries = fs

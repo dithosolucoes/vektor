@@ -1,3 +1,4 @@
+import { writeJsonAtomicSync } from './atomicJson.ts';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -55,10 +56,7 @@ function readState(): AiUsageState {
 }
 
 function writeState(state: AiUsageState): void {
-  if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-  const tmp = `${USAGE_FILE}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(state, null, 2), 'utf8');
-  fs.renameSync(tmp, USAGE_FILE);
+  writeJsonAtomicSync(USAGE_FILE, state, true);
 }
 
 export function isGeminiKeyConfigured(): boolean {
